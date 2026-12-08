@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Зал</title>
+  <meta name="theme-color" content="#14161a">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Зал">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon-192.png">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <main id="main"></main>
+
+  <div id="rest" class="rest" hidden>
+    <div class="rest-bar"><div id="rest-bar"></div></div>
+    <div class="rest-row">
+      <button class="icon" data-act="rest-minus">−15</button>
+      <div><span class="muted small">Відпочинок</span> <b id="rest-time">00:00</b></div>
+      <button class="icon" data-act="rest-plus">+15</button>
+      <button class="icon" data-act="rest-stop" aria-label="Зупинити">✕</button>
+    </div>
+  </div>
+
+  <nav class="tabbar">
+    <button data-tab="workout" class="active"><span>🏋️</span>Тренування</button>
+    <button data-tab="history"><span>📅</span>Історія</button>
+    <button data-tab="exercises"><span>📋</span>Вправи</button>
+    <button data-tab="settings"><span>⚙️</span>Налаштування</button>
+  </nav>
+
+  <div id="sheet" hidden></div>
+  <div id="toast" class="toast"></div>
+
+  <script src="exercises.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
