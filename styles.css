@@ -104,3 +104,41 @@ canvas { width: 100%; display: block; background: var(--card2); border-radius: 1
 
 .toast { position: fixed; left: 50%; bottom: calc(130px + var(--safe-b)); transform: translateX(-50%) translateY(20px); background: #000d; color: #fff; padding: 10px 16px; border-radius: 12px; font-size: 14px; opacity: 0; pointer-events: none; transition: .2s; z-index: 60; max-width: 90vw; text-align: center; }
 .toast.show { opacity: 1; transform: translateX(-50%); }
+
+/* ===== v2 ===== */
+.seg { display: flex; background: var(--card2); border-radius: 12px; padding: 3px; margin-bottom: 8px; }
+.seg button { flex: 1; padding: 7px 2px; border-radius: 9px; font-size: 13px; color: var(--muted); white-space: nowrap; }
+.seg button.on { background: var(--accent); color: #fff; font-weight: 600; }
+.thumb { flex: none; width: 54px; height: 36px; border-radius: 7px; background-size: 200% 100%; background-position: 0 0; background-color: #fff; display: inline-flex; align-items: center; justify-content: center; }
+.thumb.none { background: var(--card2); font-size: 16px; }
+.thumb-btn { padding: 0; line-height: 0; }
+.ex-item { justify-content: flex-start; cursor: pointer; }
+.ex-item > .grow { min-width: 0; }
+.ex-title { display: flex; align-items: center; gap: 10px; text-align: left; padding: 0; min-width: 0; }
+.ex-title .ex-name { color: var(--text); }
+.anim { width: 100%; aspect-ratio: 3 / 2; border-radius: 12px; background-size: 200% 100%; background-color: #fff; animation: flip 1.6s infinite; margin-bottom: 10px; }
+@keyframes flip { 0%, 49.9% { background-position: 0 0; } 50%, 100% { background-position: 100% 0; } }
+.pop { position: fixed; inset: 0; z-index: 80; background: rgba(0,0,0,.7); display: flex; align-items: center; justify-content: center; padding: 20px; }
+.pop-card { background: var(--card); border-radius: 16px; padding: 12px; width: 100%; max-width: 480px; display: flex; flex-direction: column; gap: 4px; }
+.goal { font-size: 13px; color: var(--accent); margin: -2px 0 6px; }
+.goal b { color: #ffb020; font-weight: 600; }
+.hint { font-size: 13px; background: rgba(47,191,113,.12); color: #7fe0a8; border-radius: 8px; padding: 6px 8px; margin-bottom: 6px; }
+.ex-card.ss { border-left: 3px solid #ffb020; }
+.prog-now { border: 1px solid rgba(255,122,26,.45); }
+.prog-now .day-title { font-size: 22px; font-weight: 700; margin: 2px 0; }
+.prog-now .btn.big { margin: 12px 0 6px; }
+.warn-text { color: #ffb020; }
+.prog-card.cur { border: 1px solid var(--accent); }
+.badge { font-size: 12px; background: var(--accent); color: #fff; border-radius: 999px; padding: 2px 8px; }
+.tags { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
+.tags span { font-size: 12px; background: var(--card2); border-radius: 999px; padding: 3px 9px; color: #c9ced6; }
+.sheet .tags span { background: var(--bg); }
+.tips { padding-left: 18px; margin: 0; } .tips li { margin-bottom: 6px; font-size: 14px; }
+.pday { background: var(--card2); border-radius: 12px; padding: 10px 12px; margin-bottom: 10px; }
+.pex { display: flex; align-items: center; gap: 10px; padding: 6px 0; border-top: 1px solid var(--line); font-size: 14px; }
+.pday > .row { margin-bottom: 6px; }
+.pex small { display: block; color: var(--muted); font-size: 12px; }
+.pset { white-space: nowrap; font-weight: 600; font-variant-numeric: tabular-nums; }
+details.tip summary { font-weight: 600; cursor: pointer; }
+details.tip p { margin: 8px 0 0; color: #c9ced6; }
+.card a { color: var(--accent); }

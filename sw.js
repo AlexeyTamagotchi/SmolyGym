@@ -1,7 +1,9 @@
 // Офлайн-кеш. Після змін у файлах збільшуйте номер версії.
-const CACHE = 'gym-v1.0.0';
+importScripts('exercises.js');
+const CACHE = 'gym-v2.0.0';
 const ASSETS = ['./', 'index.html', 'styles.css', 'app.js', 'exercises.js', 'manifest.webmanifest',
-  'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png'];
+  'programs.js', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png',
+  ...EXERCISES.map(e => `img/${e.id}.jpg`)];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(ASSETS)).then(() => self.skipWaiting()));

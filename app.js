@@ -2,7 +2,7 @@
 
 /* ========== Сховище ========== */
 const STORE_KEY = 'gym.v1';
-const defaults = () => ({ v: 1, custom: [], workouts: [], active: null, settings: { rest: 90, lastExport: null } });
+const defaults = () => ({ v: 1, custom: [], workouts: [], active: null, program: null, settings: { rest: 90, lastExport: null } });
 
 function load() {
   try {
@@ -37,6 +37,32 @@ const fmtClock = sec => { sec = Math.max(0, Math.floor(sec)); const h = Math.flo
 function allEx() { return EXERCISES.concat(S.custom); }
 function exById(id) { return allEx().find(e => e.id === id); }
 function groupName(id) { return (GROUPS.find(g => g.id === id) || {}).name || id; }
+
+// Тип обладнання: залізо / тренажери / власна вага
+const KINDS = [{ id: 'all', name: 'Усе' }, { id: 'free', name: 'Залізо' }, { id: 'machine', name: 'Тренажери' }, { id: 'body', name: 'Своя вага' }];
+const KIND_OF_EQ = { 'Штанга': 'free', 'Гантелі': 'free', 'EZ-гриф': 'free', 'Гиря': 'free', 'Тренажер': 'machine', 'Блок': 'machine', 'Сміт': 'machine', 'Власна вага': 'body', 'Інше': 'body' };
+const kindOf = ex => KIND_OF_EQ[ex.eq] || 'body';
+const kindChips = (cur, act) => `<div class="seg">${KINDS.map(k => `<button class="${k.id === cur ? 'on' : ''}" data-act="${act}" data-k="${k.id}">${k.name}</button>`).join('')}</div>`;
+function filterEx(list, { group = 'all', kind = 'all', q = '' }) {
+  if (group === 'recent') list = recentExIds(20).map(exById);
+  else if (group === 'custom') list = S.custom.slice();
+  else if (group !== 'all') list = list.filter(e => e.group === group);
+  if (kind !== 'all') list = list.filter(e => kindOf(e) === kind);
+  if (q) { const qq = q.toLowerCase(); list = list.filter(e => e.name.toLowerCase().includes(qq)); }
+  return list;
+}
+
+// Зображення вправ (два кадри в одному файлі: початок і кінець руху)
+const BUILTIN_IDS = new Set(EXERCISES.map(e => e.id));
+const hasImg = id => BUILTIN_IDS.has(id);
+const thumb = id => hasImg(id) ? `<span class="thumb" style="background-image:url(img/${id}.jpg)"></span>` : `<span class="thumb none">🏋️</span>`;
+
+// Програми
+const progById = id => PROGRAMS.find(p => p.id === id);
+const parseReps = r => { const m = String(r).match(/(\d+)(?:\s*[–-]\s*(\d+))?/); return m ? [+m[1], +(m[2] || m[1])] : null; };
+function lastProgWorkout(pid) { return finishedSorted().find(w => w.prog && w.prog.id === pid); }
+const daysAgo = ts => Math.floor((Date.now() - ts) / 864e5);
+const daysWord = n => n % 10 === 1 && n % 100 !== 11 ? 'день' : [2, 3, 4].includes(n % 10) && ![12, 13, 14].includes(n % 100) ? 'дні' : 'днів';
 
 function toast(msg) {
   const t = $('#toast');
@@ -148,7 +174,8 @@ function beep() {
     });
   } catch (e) { /* ignore */ }
 }
-function startRest(sec = S.settings.rest) {
+// 0 у налаштуваннях = таймер вимкнено; інакше програма може задати свій відпочинок
+function startRest(sec = S.settings.rest ? ((S.active && S.active.rest) || S.settings.rest) : 0) {
   if (!sec) return;
   timer.total = sec; timer.end = Date.now() + sec * 1000;
   clearInterval(timer.iv); timer.iv = setInterval(tickRest, 250); tickRest();
@@ -165,7 +192,7 @@ function tickRest() {
 }
 
 /* ========== Стан інтерфейсу ========== */
-const ui = { tab: 'workout', q: '', group: 'all' };
+const ui = { tab: 'workout', q: '', group: 'all', kind: 'all' };
 let clockIv = null;
 
 function setTab(tab) {
@@ -180,6 +207,7 @@ function render() {
   if (ui.tab === 'workout') main.innerHTML = S.active ? viewActive() : viewStart();
   else if (ui.tab === 'history') main.innerHTML = viewHistory();
   else if (ui.tab === 'exercises') main.innerHTML = viewExercises();
+  else if (ui.tab === 'programs') main.innerHTML = viewPrograms();
   else if (ui.tab === 'settings') { main.innerHTML = viewSettings(); fillStorageInfo(); }
   if (ui.tab === 'workout' && S.active) {
     const upd = () => { const el = $('#wclock'); if (el) el.textContent = fmtClock((Date.now() - S.active.start) / 1000); };
@@ -193,11 +221,29 @@ function viewStart() {
   const needBackup = S.workouts.length >= 3 && (!S.settings.lastExport || Date.now() - S.settings.lastExport > 14 * 864e5);
   const weekAgo = Date.now() - 7 * 864e5;
   const thisWeek = S.workouts.filter(w => w.start > weekAgo).length;
+  const p = S.program && progById(S.program.id);
+  let progBlock = '';
+  if (p) {
+    const di = S.program.next % p.days.length, day = p.days[di];
+    const lp = lastProgWorkout(p.id);
+    const ago = lp ? daysAgo(lp.start) : null;
+    const wait = lp && p.restDays > 1 && ago < p.restDays ? p.restDays - ago : 0;
+    progBlock = `<div class="card prog-now">
+      <div class="row between"><span class="muted small">Програма</span><button class="link small" data-act="open-prog" data-id="${p.id}">${esc(p.name)} →</button></div>
+      <div class="day-title">${esc(day.name)}</div>
+      <div class="muted small">${day.ex.map(e => esc((exById(e.id) || {}).name || e.id)).join(' · ')}</div>
+      ${lp ? `<div class="small ${wait ? 'warn-text' : 'muted'}">Останнє за програмою: ${ago === 0 ? 'сьогодні' : `${ago} ${daysWord(ago)} тому`}${wait ? ` · рекомендовано відпочити ще ${wait} ${daysWord(wait)}` : ''}</div>` : ''}
+      <button class="btn primary big" data-act="start-prog" data-id="${p.id}" data-day="${di}">▶ Почати: ${esc(day.name)}</button>
+      ${p.days.length > 1 ? `<button class="link small" data-act="pick-day" data-id="${p.id}">Обрати інший день</button>` : ''}
+    </div>`;
+  }
   return `
   <h1>Тренування</h1>
   ${needBackup ? `<div class="card warn">Давно не було резервної копії. <button class="link" data-act="goto-settings">Зробити зараз →</button></div>` : ''}
-  <button class="btn primary big" data-act="start">▶ Почати тренування</button>
+  ${progBlock}
+  <button class="btn ${p ? 'ghost' : 'primary'} big" data-act="start">${p ? '＋ Вільне тренування' : '▶ Почати тренування'}</button>
   ${last ? `<button class="btn ghost big" data-act="repeat" data-id="${last.id}">↻ Повторити останнє (${esc(fmtDate(last.start))})</button>` : ''}
+  ${!p ? `<button class="link small" data-act="goto-programs">Або оберіть програму тренувань →</button>` : ''}
   <div class="stats">
     <div class="stat"><b>${thisWeek}</b><span>за 7 днів</span></div>
     <div class="stat"><b>${S.workouts.length}</b><span>усього</span></div>
@@ -209,9 +255,10 @@ function viewStart() {
 function viewActive() {
   const a = S.active;
   const cards = a.items.map((it, i) => exCard(it, i)).join('');
+  const p = a.prog && progById(a.prog.id);
   return `
   <div class="active-head">
-    <div><div class="muted small">${esc(fmtDate(a.start))}</div><div class="clock" id="wclock">00:00</div></div>
+    <div><div class="muted small">${esc(fmtDate(a.start))}${p ? ` · ${esc(p.days[a.prog.day].name)}` : ''}</div><div class="clock" id="wclock">00:00</div></div>
     <button class="btn primary" data-act="finish">Завершити</button>
   </div>
   ${cards || '<p class="muted center">Додайте першу вправу</p>'}
@@ -234,11 +281,23 @@ function exCard(it, i) {
       <span class="n">${j + 1}</span><span class="prev">${p ? esc(setLabel(p, ex)) : '—'}</span>${inputs}
       <button class="check" data-act="done" data-i="${i}" data-s="${j}" aria-label="Підхід виконано">✓</button></div>`;
   }).join('');
-  return `<div class="card ex-card">
+  // Ціль із програми + підказка щодо прогресії
+  const tg = it.target;
+  let goal = '';
+  if (tg) {
+    const unit = t === 't' ? ` ${ex.unit || 'с'}` : '';
+    goal = `<div class="goal">Ціль: ${tg.sets} × ${esc(tg.reps)}${unit}${tg.ss ? ' · <b>⚡ суперсет з наступною</b>' : ''}${tg.note ? ` · ${esc(tg.note)}` : ''}</div>`;
+    const rr = parseReps(tg.reps);
+    if (rr && prev && t !== 't' && prev.length >= tg.sets && prev.slice(0, tg.sets).every(s => (s.r || 0) >= rr[1])) {
+      goal += `<div class="hint">↑ Минулого разу всі підходи на верхній межі (${rr[1]}). ${t === 'bw' ? 'Додайте повтор або додаткову вагу.' : 'Час додати вагу: +2,5 кг (або найменший крок).'}</div>`;
+    }
+  }
+  return `<div class="card ex-card ${tg && tg.ss ? 'ss' : ''}">
     <div class="ex-head">
-      <button class="ex-name link" data-act="ex-info" data-id="${esc(it.exId)}">${esc(ex.name)}</button>
+      <button class="ex-title" data-act="ex-info" data-id="${esc(it.exId)}">${thumb(it.exId)}<span class="ex-name">${esc(ex.name)}</span></button>
       <button class="icon" data-act="ex-menu" data-i="${i}" aria-label="Меню">⋯</button>
     </div>
+    ${goal}
     <div class="set-row head ${t === 't' ? 'one' : ''}"><span>#</span><span>Минулого разу</span>${cols}<span></span></div>
     ${rows}
     <div class="row gap"><button class="btn small ghost grow" data-act="add-set" data-i="${i}">＋ Підхід</button>
@@ -246,9 +305,19 @@ function exCard(it, i) {
   </div>`;
 }
 
-function newWorkout(items = []) {
-  S.active = { id: uid(), start: Date.now(), items };
+function newWorkout(items = [], extra = {}) {
+  S.active = { id: uid(), start: Date.now(), items, ...extra };
   save(); ui.tab = 'workout'; setTab('workout');
+}
+function startProgramDay(pid, di) {
+  if (S.active) { toast('Спершу завершіть поточне тренування'); return; }
+  const p = progById(pid); const day = p && p.days[di]; if (!day) return;
+  const items = day.ex.filter(e => exById(e.id)).map(e => ({
+    exId: e.id, name: exById(e.id).name,
+    target: { sets: e.sets, reps: e.reps, note: e.note || '', ss: !!e.ss },
+    sets: Array.from({ length: e.sets }, () => ({ done: false })),
+  }));
+  newWorkout(items, { prog: { id: pid, day: di }, rest: p.rest });
 }
 function addExercises(ids) {
   for (const id of ids) {
@@ -275,6 +344,12 @@ async function finishWorkout() {
   const notDone = a.items.reduce((n, it) => n + it.sets.filter(s => !s.done && (s.r != null || s.t != null)).length, 0);
   if (!await ask(notDone ? `Завершити тренування? (${notDone} заповнених підходів без ✓ теж буде збережено)` : 'Завершити тренування?', 'Завершити')) return;
   const w = { id: a.id, start: a.start, end: Date.now(), items };
+  if (a.prog) {
+    w.prog = a.prog;
+    // наступний день програми
+    const p = progById(a.prog.id);
+    if (p && S.program && S.program.id === p.id) S.program.next = (a.prog.day + 1) % p.days.length;
+  }
   S.workouts.push(w); S.active = null; save(); stopRest();
   toast(`Збережено: ${items.length} впр., ${fmtDur(w.end - w.start)}`);
   render();
@@ -283,23 +358,23 @@ async function finishWorkout() {
 /* ========== Вибір вправ ========== */
 function openPicker(onPick = addExercises, title = 'Додати вправи') {
   const sel = new Set();
-  let q = '', group = 'all';
+  let q = '', group = 'all', kind = ui.kind;
   const el = openSheet(`
     <div class="sheet-head"><b>${esc(title)}</b><button class="icon" data-act="close-sheet">✕</button></div>
     <div class="sheet-tools"><input type="search" id="pq" placeholder="Пошук вправи…" autocomplete="off">
-    <div class="chips" id="pchips"></div></div>
+    <div id="pkind"></div><div class="chips" id="pchips"></div></div>
     <div class="sheet-body scroll" id="plist"></div>
     <div class="sheet-foot"><button class="btn primary big" id="padd" disabled>Додати</button></div>`, { full: true });
   const chips = [{ id: 'all', name: 'Усі' }, { id: 'recent', name: 'Нещодавні' }, ...GROUPS, { id: 'custom', name: 'Власні' }];
-  const drawChips = () => { $('#pchips').innerHTML = chips.map(c => `<button class="chip ${c.id === group ? 'on' : ''}" data-g="${c.id}">${esc(c.name)}</button>`).join(''); };
+  const drawChips = () => {
+    $('#pchips').innerHTML = chips.map(c => `<button class="chip ${c.id === group ? 'on' : ''}" data-g="${c.id}">${esc(c.name)}</button>`).join('');
+    $('#pkind').innerHTML = kindChips(kind, 'pkind');
+  };
   const draw = () => {
-    let list = allEx();
-    if (group === 'recent') list = recentExIds(20).map(exById);
-    else if (group === 'custom') list = S.custom.slice();
-    else if (group !== 'all') list = list.filter(e => e.group === group);
-    if (q) { const qq = q.toLowerCase(); list = list.filter(e => e.name.toLowerCase().includes(qq)); }
-    $('#plist').innerHTML = list.length ? list.map(e => `<button class="ex-item ${sel.has(e.id) ? 'sel' : ''}" data-id="${esc(e.id)}">
-      <span><b>${esc(e.name)}</b><small>${esc(groupName(e.group))} · ${esc(e.eq)}</small></span><i>${sel.has(e.id) ? '✓' : '＋'}</i></button>`).join('')
+    const list = filterEx(allEx(), { group, kind, q });
+    $('#plist').innerHTML = list.length ? list.map(e => `<div class="ex-item ${sel.has(e.id) ? 'sel' : ''}" data-id="${esc(e.id)}">
+      <button class="thumb-btn" data-prev="${esc(e.id)}" aria-label="Як виконувати">${thumb(e.id)}</button>
+      <span class="grow"><b>${esc(e.name)}</b><small>${esc(groupName(e.group))} · ${esc(e.eq)}</small></span><i>${sel.has(e.id) ? '✓' : '＋'}</i></div>`).join('')
       : `<p class="muted center">Нічого не знайдено.<br><button class="link" data-act="new-custom">Створити власну вправу</button></p>`;
     const b = $('#padd'); b.disabled = !sel.size; b.textContent = sel.size ? `Додати (${sel.size})` : 'Додати';
   };
@@ -307,6 +382,9 @@ function openPicker(onPick = addExercises, title = 'Додати вправи') 
   $('#pq').addEventListener('input', e => { q = e.target.value.trim(); draw(); });
   el.addEventListener('click', e => {
     const g = e.target.closest('[data-g]'); if (g) { group = g.dataset.g; drawChips(); draw(); return; }
+    const k = e.target.closest('[data-act="pkind"]'); if (k) { kind = ui.kind = k.dataset.k; drawChips(); draw(); return; }
+    // тап по картинці — показати анімацію, не закриваючи вибір
+    const pv = e.target.closest('[data-prev]'); if (pv) { e.stopPropagation(); showAnimPopup(pv.dataset.prev); return; }
     const it = e.target.closest('.ex-item'); if (it) { const id = it.dataset.id; sel.has(id) ? sel.delete(id) : sel.add(id); draw(); return; }
     if (e.target.closest('[data-act="new-custom"]')) { e.stopPropagation(); openCustomForm(q, id => { closeSheet(); onPick([id]); }); return; }
     if (e.target.id === 'padd') { const ids = [...sel]; closeSheet(); onPick(ids); }
@@ -412,26 +490,34 @@ async function repeatWorkout(id) {
 
 /* ========== Вправи (каталог) ========== */
 function viewExercises() {
-  let list = allEx();
-  if (ui.group === 'custom') list = S.custom.slice();
-  else if (ui.group !== 'all') list = list.filter(e => e.group === ui.group);
-  if (ui.q) { const q = ui.q.toLowerCase(); list = list.filter(e => e.name.toLowerCase().includes(q)); }
+  const list = filterEx(allEx(), { group: ui.group, kind: ui.kind, q: ui.q });
   const counts = {}; for (const w of S.workouts) for (const it of w.items) counts[it.exId] = (counts[it.exId] || 0) + 1;
   const chips = [{ id: 'all', name: 'Усі' }, ...GROUPS, { id: 'custom', name: 'Власні' }];
   return `<h1>Вправи</h1>
   <input type="search" id="exq" placeholder="Пошук…" value="${esc(ui.q)}" autocomplete="off">
+  ${kindChips(ui.kind, 'exk')}
   <div class="chips">${chips.map(c => `<button class="chip ${c.id === ui.group ? 'on' : ''}" data-act="exg" data-g="${c.id}">${esc(c.name)}</button>`).join('')}</div>
   <button class="btn ghost" data-act="new-custom">＋ Власна вправа</button>
-  <div id="exlist">${list.map(e => `<button class="ex-item" data-act="ex-info" data-id="${esc(e.id)}">
-    <span><b>${esc(e.name)}</b><small>${esc(groupName(e.group))} · ${esc(e.eq)}${e.custom ? ' · власна' : ''}</small></span>${counts[e.id] ? `<i class="cnt">${counts[e.id]}</i>` : ''}</button>`).join('') || '<p class="muted center">Нічого не знайдено</p>'}</div>`;
+  <div id="exlist">${list.map(e => `<button class="ex-item" data-act="ex-info" data-id="${esc(e.id)}">${thumb(e.id)}
+    <span class="grow"><b>${esc(e.name)}</b><small>${esc(groupName(e.group))} · ${esc(e.eq)}${e.custom ? ' · власна' : ''}</small></span>${counts[e.id] ? `<i class="cnt">${counts[e.id]}</i>` : ''}</button>`).join('') || '<p class="muted center">Нічого не знайдено</p>'}</div>`;
+}
+
+// Анімація: два кадри по черзі
+const anim = id => hasImg(id) ? `<div class="anim" style="background-image:url(img/${id}.jpg)" role="img" aria-label="Як виконувати"></div>` : '';
+function showAnimPopup(id) {
+  const ex = exById(id); if (!ex) return;
+  const pop = document.createElement('div'); pop.className = 'pop';
+  pop.innerHTML = `<div class="pop-card">${anim(id) || '<p class="muted center">Для власних вправ зображення немає</p>'}<b>${esc(ex.name)}</b><span class="muted small">${esc(groupName(ex.group))} · ${esc(ex.eq)} · торкніться, щоб закрити</span></div>`;
+  pop.addEventListener('click', e => { e.stopPropagation(); pop.remove(); });
+  document.body.appendChild(pop);
 }
 
 function openExInfo(id) {
   const st = exStats(id); const ex = st.ex;
   if (!ex) { toast('Вправу видалено'); return; }
   const recs = ex.type === 'w'
-    ? `<div class="stat"><b>${fmt(st.maxW) || '—'}</b><span>макс. вага, кг</span></div><div class="stat"><b>${st.maxE ? fmt(Math.round(st.maxE * 10) / 10) : '—'}</b><span>розрах. 1ПМ, кг</span></div><div class="stat"><b>${st.bestVol ? fmt(Math.round(st.bestVol)) : '—'}</b><span>макс. тоннаж</span></div>`
-    : ex.type === 't' ? `<div class="stat"><b>${fmt(st.maxT) || '—'}</b><span>рекорд, ${esc(ex.unit || 'с')}</span></div>`
+    ? `<div class="stat"><b>${st.maxW ? fmt(st.maxW) : '—'}</b><span>макс. вага, кг</span></div><div class="stat"><b>${st.maxE ? fmt(Math.round(st.maxE * 10) / 10) : '—'}</b><span>розрах. 1ПМ, кг</span></div><div class="stat"><b>${st.bestVol ? fmt(Math.round(st.bestVol)) : '—'}</b><span>макс. тоннаж</span></div>`
+    : ex.type === 't' ? `<div class="stat"><b>${st.maxT ? fmt(st.maxT) : '—'}</b><span>рекорд, ${esc(ex.unit || 'с')}</span></div>`
       : `<div class="stat"><b>${st.maxR || '—'}</b><span>макс. повторів</span></div>`;
   const metricName = ex.type === 'w' ? 'Розрахунковий 1ПМ (кг)' : ex.type === 't' ? `Найдовший підхід (${ex.unit || 'с'})` : 'Найбільше повторів';
   const hist = st.hist.slice().reverse().map(h => `<div class="wd-ex"><b>${esc(fmtDate(h.date))}, ${new Date(h.date).getFullYear()}</b>
@@ -439,6 +525,7 @@ function openExInfo(id) {
   const el = openSheet(`
     <div class="sheet-head"><b>${esc(ex.name)}</b><button class="icon" data-act="close-sheet">✕</button></div>
     <div class="sheet-body scroll">
+      ${anim(ex.id)}
       <p class="muted small">${esc(groupName(ex.group))} · ${esc(ex.eq)} · тренувань: ${st.hist.length}</p>
       <div class="stats">${recs}</div>
       ${st.hist.length >= 2 ? `<h3>${metricName}</h3><canvas id="chart" height="180"></canvas>` : st.hist.length ? '' : '<p class="muted">Ще немає записів з цією вправою.</p>'}
@@ -481,6 +568,50 @@ function drawChart(cv, pts) {
   c.fillStyle = accent; pts.forEach(p => { c.beginPath(); c.arc(X(p.x), Y(p.y), 3.5, 0, 7); c.fill(); });
 }
 
+/* ========== Програми ========== */
+function viewPrograms() {
+  const cur = S.program && S.program.id;
+  return `<h1>Програми</h1>
+  <p class="muted small">Оберіть програму: застосунок підкаже, який день наступний, скільки підходів і повторів робити, і коли додати вагу.</p>
+  ${PROGRAMS.map(p => `<button class="card prog-card ${p.id === cur ? 'cur' : ''}" data-act="open-prog" data-id="${p.id}">
+    <div class="row between"><b>${esc(p.name)}</b>${p.id === cur ? '<span class="badge">поточна</span>' : ''}</div>
+    <div class="tags"><span>${esc(p.level)}</span><span>${esc(p.freq)}</span><span>${esc(p.goal)}</span></div>
+    <div class="muted small">${p.days.map(d => esc(d.name)).join(' · ')}</div></button>`).join('')}
+  <h2>Загальні поради</h2>
+  ${GENERAL_TIPS.map(([t, d]) => `<details class="card tip"><summary>${esc(t)}</summary><p class="small">${esc(d)}</p></details>`).join('')}
+  <p class="muted small">Поради загальні й не замінюють консультацію лікаря чи тренера, особливо якщо є травми або хронічні захворювання.</p>`;
+}
+function openProgram(id) {
+  const p = progById(id); if (!p) return;
+  const isCur = S.program && S.program.id === id;
+  const days = p.days.map((d, di) => `<div class="pday"><div class="row between"><b>${esc(d.name)}</b>
+      <button class="btn small ghost" data-act="start-prog" data-id="${p.id}" data-day="${di}">▶ Почати</button></div>
+    ${d.ex.map(e => { const ex = exById(e.id) || { name: e.id }; return `<div class="pex">
+      <button class="thumb-btn" data-act="ex-anim" data-id="${e.id}">${thumb(e.id)}</button>
+      <span class="grow">${esc(ex.name)}${e.note ? `<small>${esc(e.note)}</small>` : ''}</span>
+      <span class="pset">${e.sets} × ${esc(e.reps)}${ex.type === 't' ? ' ' + esc(ex.unit || 'с') : ''}${e.ss ? ' ⚡' : ''}</span></div>`; }).join('')}</div>`).join('');
+  openSheet(`
+    <div class="sheet-head"><b>${esc(p.name)}</b><button class="icon" data-act="close-sheet">✕</button></div>
+    <div class="sheet-body scroll">
+      <div class="tags"><span>${esc(p.level)}</span><span>${esc(p.freq)}</span><span>${esc(p.goal)}</span></div>
+      <p>${esc(p.about)}</p>
+      <p class="small"><b>Кому підходить:</b> ${esc(p.who)}</p>
+      <p class="small"><b>Розклад:</b> ${esc(p.schedule)}</p>
+      <p class="small"><b>Відпочинок між підходами:</b> ${fmtClock(p.rest)} (якщо таймер не вимкнено в налаштуваннях)</p>
+      <h3>Поради</h3><ul class="tips">${p.tips.map(t => `<li>${esc(t)}</li>`).join('')}</ul>
+      <h3>Тренування</h3>${days}
+      ${p.days.some(d => d.ex.some(e => e.ss)) ? '<p class="muted small">⚡ — суперсет: одразу переходьте до наступної вправи, без відпочинку.</p>' : ''}
+    </div>
+    <div class="sheet-foot">${isCur
+      ? `<button class="btn ghost big" data-act="drop-prog">Перестати вести програму</button>`
+      : `<button class="btn primary big" data-act="choose-prog" data-id="${p.id}">Обрати цю програму</button>`}</div>`, { full: true });
+}
+function openDayPicker(id) {
+  const p = progById(id); if (!p) return;
+  openSheet(`<div class="sheet-head"><b>Який день робимо?</b><button class="icon" data-act="close-sheet">✕</button></div>
+    <div class="sheet-body menu">${p.days.map((d, di) => `<button class="btn ghost" data-act="start-prog" data-id="${p.id}" data-day="${di}">${esc(d.name)}${S.program && S.program.next % p.days.length === di ? ' (наступний)' : ''}</button>`).join('')}</div>`);
+}
+
 /* ========== Налаштування ========== */
 function viewSettings() {
   const rests = [0, 30, 60, 90, 120, 150, 180, 240, 300];
@@ -500,7 +631,7 @@ function viewSettings() {
   <h2>Сховище</h2>
   <div class="card small" id="storinfo">…</div>
   <h2>Про застосунок</h2>
-  <div class="card small muted">Журнал тренувань · v1.0<br>Працює офлайн. Щоб дані не стиралися на iPhone, встановіть застосунок на головний екран: Safari → «Поділитися» → «На початковий екран».</div>
+  <div class="card small muted">Журнал тренувань · v2.0<br>Працює офлайн. Щоб дані не стиралися на iPhone, встановіть застосунок на головний екран: Safari → «Поділитися» → «На початковий екран».<br><br>Зображення вправ: <a href="https://github.com/yuhonas/free-exercise-db" target="_blank" rel="noopener">free-exercise-db</a> (суспільне надбання).</div>
   <button class="btn danger-text" data-act="wipe">Видалити всі дані</button>`;
 }
 async function fillStorageInfo() {
@@ -572,14 +703,25 @@ document.addEventListener('click', async e => {
         const filled = ex.type === 't' ? set.t != null : set.r != null;
         if (!filled) { toast(ex.type === 't' ? 'Вкажіть час' : 'Вкажіть кількість повторів'); return; }
         set.done = true; save(); render();
-        if (ex.type !== 't') startRest();
+        if (ex.type !== 't' && !(it.target && it.target.ss)) startRest();  // у суперсеті — без відпочинку
       } else { set.done = false; save(); render(); }
       break;
     }
     case 'ex-menu': openExMenu(i); break;
     case 'ex-info': openExInfo(t.dataset.id); break;
+    case 'ex-anim': showAnimPopup(t.dataset.id); break;
     case 'open-w': openWorkout(t.dataset.id); break;
     case 'exg': ui.group = t.dataset.g; render(); break;
+    case 'exk': ui.kind = t.dataset.k; render(); break;
+    case 'goto-programs': setTab('programs'); break;
+    case 'open-prog': openProgram(t.dataset.id); break;
+    case 'start-prog': closeSheet(); startProgramDay(t.dataset.id, +t.dataset.day); break;
+    case 'pick-day': openDayPicker(t.dataset.id); break;
+    case 'choose-prog':
+      S.program = { id: t.dataset.id, next: 0 }; save(); closeSheet(); toast('Програму обрано'); setTab('workout'); break;
+    case 'drop-prog':
+      if (await ask('Перестати вести цю програму? Історія тренувань залишиться.', 'Так')) { S.program = null; save(); closeSheet(); render(); }
+      break;
     case 'new-custom': openCustomForm(); break;
     case 'rest-minus': if (timer.end) { timer.end -= 15000; tickRest(); } break;
     case 'rest-plus': if (timer.end) { timer.end += 15000; timer.total += 15; tickRest(); } break;
