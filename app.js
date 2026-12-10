@@ -2,14 +2,15 @@
 
 /* ========== Сховище ========== */
 const STORE_KEY = 'gym.v1';
-const defaults = () => ({ v: 1, custom: [], workouts: [], active: null, program: null, settings: { rest: 90, lastExport: null } });
+const defaults = () => ({ v: 1, custom: [], workouts: [], active: null, program: null, settings: { rest: 90, lastExport: null },
+  food: { profile: null, foods: [], log: {}, measures: [] } });
 
 function load() {
   try {
     const d = JSON.parse(localStorage.getItem(STORE_KEY));
     if (d && d.v === 1) {
       const base = defaults();
-      return { ...base, ...d, settings: { ...base.settings, ...(d.settings || {}) } };
+      return { ...base, ...d, settings: { ...base.settings, ...(d.settings || {}) }, food: { ...base.food, ...(d.food || {}) } };
     }
   } catch (e) { /* ignore */ }
   return defaults();
@@ -23,6 +24,8 @@ function save() {
 /* ========== Утиліти ========== */
 const $ = (s, r = document) => r.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+// пошук за словами: «гречка вар» знайде «Гречка, варена»
+const matchQ = (text, q) => { const t = String(text).toLowerCase().replace(/[’']/g, ''); return String(q).toLowerCase().replace(/[’']/g, '').split(/\s+/).filter(Boolean).every(w => t.includes(w)); };
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 const num = v => { if (v === '' || v == null) return null; const n = parseFloat(String(v).replace(',', '.')); return isFinite(n) ? n : null; };
 const fmt = n => n == null ? '' : (Math.round(n * 100) / 100).toString().replace('.', ',');
@@ -48,7 +51,7 @@ function filterEx(list, { group = 'all', kind = 'all', q = '' }) {
   else if (group === 'custom') list = S.custom.slice();
   else if (group !== 'all') list = list.filter(e => e.group === group);
   if (kind !== 'all') list = list.filter(e => kindOf(e) === kind);
-  if (q) { const qq = q.toLowerCase(); list = list.filter(e => e.name.toLowerCase().includes(qq)); }
+  if (q) list = list.filter(e => matchQ(e.name, q));
   return list;
 }
 
@@ -79,6 +82,7 @@ function openSheet(html, { full = false } = {}) {
   return root.querySelector('.sheet');
 }
 function closeSheet() {
+  if (window._sheetCleanup) { try { window._sheetCleanup(); } catch (e) { /* ignore */ } window._sheetCleanup = null; }
   const root = $('#sheet');
   root.hidden = true; root.innerHTML = '';
   document.body.classList.remove('noscroll');
@@ -208,6 +212,7 @@ function render() {
   else if (ui.tab === 'history') main.innerHTML = viewHistory();
   else if (ui.tab === 'exercises') main.innerHTML = viewExercises();
   else if (ui.tab === 'programs') main.innerHTML = viewPrograms();
+  else if (ui.tab === 'food') main.innerHTML = viewNutrition();
   else if (ui.tab === 'settings') { main.innerHTML = viewSettings(); fillStorageInfo(); }
   if (ui.tab === 'workout' && S.active) {
     const upd = () => { const el = $('#wclock'); if (el) el.textContent = fmtClock((Date.now() - S.active.start) / 1000); };
@@ -623,7 +628,7 @@ function viewSettings() {
   </div>
   <h2>Резервна копія</h2>
   <div class="card">
-    <p class="small">Усі дані зберігаються лише в цьому браузері на цьому телефоні. Нікуди не надсилаються. Якщо очистити дані браузера або видалити застосунок, журнал зникне, тому час від часу робіть копію.</p>
+    <p class="small">Усі дані (тренування, харчування, параметри) зберігаються лише в цьому браузері на цьому телефоні й нікуди не надсилаються. Якщо очистити дані браузера або видалити застосунок, журнал зникне, тому час від часу робіть копію.</p>
     <p class="small muted">Остання копія: ${le ? esc(fmtDate(le)) + ', ' + new Date(le).getFullYear() : 'ще не було'}</p>
     <div class="row gap"><button class="btn primary grow" data-act="export">⬇ Експорт</button><button class="btn ghost grow" data-act="import">⬆ Імпорт</button></div>
     <input type="file" id="importfile" accept="application/json,.json" hidden>
@@ -631,7 +636,7 @@ function viewSettings() {
   <h2>Сховище</h2>
   <div class="card small" id="storinfo">…</div>
   <h2>Про застосунок</h2>
-  <div class="card small muted">Журнал тренувань · v2.0<br>Працює офлайн. Щоб дані не стиралися на iPhone, встановіть застосунок на головний екран: Safari → «Поділитися» → «На початковий екран».<br><br>Зображення вправ: <a href="https://github.com/yuhonas/free-exercise-db" target="_blank" rel="noopener">free-exercise-db</a> (суспільне надбання).</div>
+  <div class="card small muted">Журнал тренувань · v3.0<br>Працює офлайн. Щоб дані не стиралися на iPhone, встановіть застосунок на головний екран: Safari → «Поділитися» → «На початковий екран».<br><br>Зображення вправ: <a href="https://github.com/yuhonas/free-exercise-db" target="_blank" rel="noopener">free-exercise-db</a> (суспільне надбання). Дані про продукти за штрихкодом: <a href="https://world.openfoodfacts.org" target="_blank" rel="noopener">Open Food Facts</a> (ODbL), при скануванні туди надсилається лише номер штрихкоду. Сканер: html5-qrcode (Apache 2.0).</div>
   <button class="btn danger-text" data-act="wipe">Видалити всі дані</button>`;
 }
 async function fillStorageInfo() {
@@ -640,7 +645,7 @@ async function fillStorageInfo() {
   let persisted = null;
   try { persisted = navigator.storage && navigator.storage.persisted ? await navigator.storage.persisted() : null; } catch (e) { /* ignore */ }
   const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
-  el.innerHTML = `Тренувань: <b>${S.workouts.length}</b> · власних вправ: <b>${S.custom.length}</b> · обсяг: <b>${(bytes / 1024).toFixed(1)} КБ</b><br>
+  el.innerHTML = `Тренувань: <b>${S.workouts.length}</b> · власних вправ: <b>${S.custom.length}</b> · своїх продуктів: <b>${S.food.foods.length}</b> · днів у щоденнику: <b>${Object.keys(S.food.log).length}</b> · обсяг: <b>${(bytes / 1024).toFixed(1)} КБ</b><br>
     Встановлено як застосунок: <b>${standalone ? 'так' : 'ні'}</b><br>
     Захист від автоочищення: <b>${persisted === null ? 'невідомо' : persisted ? 'увімкнено' : 'вимкнено'}</b>
     ${persisted === false ? '<br><button class="btn small ghost" data-act="persist">Попросити браузер не видаляти дані</button>' : ''}`;
@@ -667,8 +672,19 @@ async function doImport(file) {
   if (!d || d.v !== 1 || !Array.isArray(d.workouts)) { toast('Це не резервна копія цього застосунку'); return; }
   const ids = new Set(S.workouts.map(w => w.id)); const newW = d.workouts.filter(w => !ids.has(w.id));
   const cids = new Set(S.custom.map(c => c.id)); const newC = (d.custom || []).filter(c => !cids.has(c.id));
-  if (!await ask(`У файлі ${d.workouts.length} тренувань, з них нових: ${newW.length}. Нових власних вправ: ${newC.length}. Додати до поточних даних?`, 'Додати')) return;
-  S.workouts.push(...newW); S.custom.push(...newC); save(); render(); toast('Імпортовано');
+  const df = d.food || {}; const fids = new Set(S.food.foods.map(f => f.id));
+  const newF = (df.foods || []).filter(f => !fids.has(f.id));
+  let newE = 0; const elog = {};
+  for (const [k, list] of Object.entries(df.log || {})) {
+    const have = new Set((S.food.log[k] || []).map(e => e.id));
+    elog[k] = list.filter(e => !have.has(e.id)); newE += elog[k].length;
+  }
+  if (!await ask(`У файлі ${d.workouts.length} тренувань (нових: ${newW.length}), нових власних вправ: ${newC.length}, нових продуктів: ${newF.length}, записів харчування: ${newE}. Додати до поточних даних?`, 'Додати')) return;
+  S.workouts.push(...newW); S.custom.push(...newC); S.food.foods.push(...newF);
+  for (const [k, list] of Object.entries(elog)) if (list.length) (S.food.log[k] ||= []).push(...list);
+  if (!S.food.profile && df.profile) S.food.profile = df.profile;
+  const mds = new Set((S.food.measures || []).map(m => m.d)); S.food.measures = (S.food.measures || []).concat((df.measures || []).filter(m => !mds.has(m.d)));
+  save(); render(); toast('Імпортовано');
 }
 
 /* ========== Події ========== */

@@ -142,3 +142,52 @@ canvas { width: 100%; display: block; background: var(--card2); border-radius: 1
 details.tip summary { font-weight: 600; cursor: pointer; }
 details.tip p { margin: 8px 0 0; color: #c9ced6; }
 .card a { color: var(--accent); }
+
+/* ===== v3: харчування ===== */
+.tabbar button { font-size: 10px; letter-spacing: -.01em; }
+.daynav { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
+.daynav b { font-size: 15px; }
+.daynav .icon { font-size: 26px; color: var(--text); }
+.nsum .kcal-big, .norm .kcal-big { font-size: 15px; color: var(--muted); }
+.kcal-big b { font-size: 34px; color: var(--text); font-variant-numeric: tabular-nums; }
+.track { height: 8px; background: var(--card2); border-radius: 99px; overflow: hidden; margin: 4px 0; }
+.track.big { height: 12px; margin: 8px 0 4px; }
+.fill { height: 100%; background: var(--accent); border-radius: 99px; transition: width .3s; }
+.fill.over { background: #ffb020; }
+.mbars { margin-top: 12px; display: grid; gap: 8px; }
+.mbar .row b { font-variant-numeric: tabular-nums; }
+.nsum .btn { margin-top: 12px; }
+.quick { margin-bottom: 10px; }
+.meal .entry { display: flex; width: 100%; gap: 10px; align-items: center; text-align: left; padding: 9px 0; border-bottom: 1px solid var(--line); }
+.meal .entry:last-of-type { border-bottom: 0; }
+.meal .entry .ename { display: block; }
+.meal .entry small { color: var(--muted); font-size: 12px; }
+.meal .entry > b { font-variant-numeric: tabular-nums; }
+.meal > .row { margin-bottom: 4px; }
+.add-to { display: block; margin-top: 8px; }
+.fbtns { margin-bottom: 8px; }
+.food-item { display: flex; width: 100%; align-items: center; gap: 10px; text-align: left; padding: 11px 2px; border-bottom: 1px solid var(--line); }
+.food-item b { display: block; font-weight: 600; }
+.food-item small { display: block; color: var(--muted); font-size: 12px; }
+.food-item small.brand { color: #c9ced6; }
+.food-item i { font-style: normal; white-space: nowrap; }
+.amount-row { display: flex; align-items: center; gap: 10px; margin: 14px 0 10px; }
+.amount-row input { font-size: 28px; font-weight: 700; text-align: center; width: 140px; padding: 8px; }
+.amount-row span { font-size: 20px; color: var(--muted); }
+.chips.wrap { flex-wrap: wrap; overflow: visible; }
+.apreview { display: flex; align-items: baseline; gap: 14px; flex-wrap: wrap; margin: 6px 0 14px; color: var(--muted); font-size: 14px; }
+.apreview b { font-size: 26px; color: var(--text); }
+.edit-food { display: block; margin-top: 12px; }
+.grid3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.grid4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-top: 10px; }
+.grid4 input, .grid3 input { text-align: center; }
+.card.note { background: rgba(255, 122, 26, .1); border: 1px solid rgba(255, 122, 26, .35); }
+.norm { background: var(--card2); }
+.nmacro { display: flex; gap: 8px; margin: 10px 0; }
+.nmacro div { flex: 1; background: var(--card); border-radius: 10px; padding: 8px; text-align: center; }
+.nmacro b { display: block; font-size: 18px; } .nmacro span { font-size: 12px; color: var(--muted); }
+.calc { line-height: 1.5; }
+.mrow { display: flex; gap: 10px; align-items: baseline; padding: 7px 0; border-bottom: 1px solid var(--line); font-size: 14px; flex-wrap: wrap; }
+.mrow span:first-child { min-width: 110px; }
+#reader { width: 100%; border-radius: 12px; overflow: hidden; background: #000; min-height: 200px; margin-bottom: 8px; }
+#reader video { width: 100% !important; display: block; }
