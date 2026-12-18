@@ -109,6 +109,7 @@ function viewNutrition() {
   <div class="daynav"><button class="icon" data-nact="day" data-d="-1" aria-label="Попередній день">‹</button>
     <b>${esc(dayLabel(fs.date))}</b>
     <button class="icon" data-nact="day" data-d="1" ${isToday ? 'disabled' : ''} aria-label="Наступний день">›</button></div>
+  ${trainingDayChip(fs.date)}
   ${summary}
   <div class="row gap quick"><button class="btn primary grow" data-nact="scan">📷 Сканувати</button><button class="btn ghost grow" data-nact="search">🔍 Пошук</button></div>
   ${meals}

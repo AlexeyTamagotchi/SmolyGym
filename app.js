@@ -57,7 +57,7 @@ function filterEx(list, { group = 'all', kind = 'all', q = '' }) {
 
 // Зображення вправ (два кадри в одному файлі: початок і кінець руху)
 const BUILTIN_IDS = new Set(EXERCISES.map(e => e.id));
-const hasImg = id => BUILTIN_IDS.has(id);
+const hasImg = id => BUILTIN_IDS.has(id) && !NO_IMG.has(id);
 const thumb = id => hasImg(id) ? `<span class="thumb" style="background-image:url(img/${id}.jpg)"></span>` : `<span class="thumb none">🏋️</span>`;
 
 // Програми
@@ -119,11 +119,19 @@ function setLabel(s, ex) {
   if (s.w == null && s.r == null) return '—';
   return `${fmt(s.w ?? 0)} × ${s.r ?? '—'}`;
 }
+const work = sets => sets.filter(s => !s.wu);  // лише робочі (без розминочних)
+// «минулого разу» для підходу j: розминку порівнюємо з розминкою, робочі — з робочими
+function prevSetFor(prev, sets, j) {
+  if (!prev) return null;
+  const wu = !!sets[j].wu; let k = 0;
+  for (let i = 0; i < j; i++) if (!!sets[i].wu === wu) k++;
+  return prev.filter(x => !!x.wu === wu)[k] || null;
+}
 const e1rm = (w, r) => (w && r) ? (r === 1 ? w : w * (1 + r / 30)) : 0;
 
 function exHistory(exId) {
   const out = [];
-  for (const w of S.workouts) for (const it of w.items) if (it.exId === exId && it.sets.length) out.push({ date: w.start, wid: w.id, sets: it.sets });
+  for (const w of S.workouts) for (const it of w.items) if (it.exId === exId && work(it.sets).length) out.push({ date: w.start, wid: w.id, sets: work(it.sets) });
   return out.sort((a, b) => a.date - b.date);
 }
 function exStats(exId) {
@@ -149,7 +157,7 @@ function sessionMetric(ex, sets) {
   return Math.max(0, ...sets.map(s => s.r || 0));
 }
 function workoutVolume(w) {
-  let v = 0; for (const it of w.items) for (const s of it.sets) v += (s.w || 0) * (s.r || 0); return v;
+  let v = 0; for (const it of w.items) for (const s of work(it.sets)) v += (s.w || 0) * (s.r || 0); return v;
 }
 function recentExIds(limit = 12) {
   const seen = [];
@@ -182,21 +190,23 @@ function beep() {
 function startRest(sec = S.settings.rest ? ((S.active && S.active.rest) || S.settings.rest) : 0) {
   if (!sec) return;
   timer.total = sec; timer.end = Date.now() + sec * 1000;
-  clearInterval(timer.iv); timer.iv = setInterval(tickRest, 250); tickRest();
+  clearInterval(timer.iv); timer.iv = setInterval(tickRest, 250);
+  clearTimeout(timer.to); timer.to = setTimeout(tickRest, sec * 1000 + 50);
+  tickRest();
 }
-function stopRest() { clearInterval(timer.iv); timer.end = null; $('#rest').hidden = true; }
+function stopRest() { clearInterval(timer.iv); clearTimeout(timer.to); timer.end = null; $('#rest').hidden = true; }
 function tickRest() {
   const el = $('#rest');
   if (!timer.end) { el.hidden = true; return; }
   const left = (timer.end - Date.now()) / 1000;
-  if (left <= 0) { stopRest(); beep(); toast('Відпочинок завершено 💪'); return; }
+  if (left <= 0) { const late = -left; const tot = timer.total; stopRest(); restDone(tot, late); return; }
   el.hidden = false;
   $('#rest-time').textContent = fmtClock(Math.ceil(left));
   $('#rest-bar').style.width = (100 * left / timer.total) + '%';
 }
 
 /* ========== Стан інтерфейсу ========== */
-const ui = { tab: 'workout', q: '', group: 'all', kind: 'all' };
+const ui = { tab: 'workout', q: '', group: 'all', kind: 'all', histLimit: 30 };
 let clockIv = null;
 
 function setTab(tab) {
@@ -209,7 +219,7 @@ function render() {
   const main = $('#main');
   clearInterval(clockIv);
   if (ui.tab === 'workout') main.innerHTML = S.active ? viewActive() : viewStart();
-  else if (ui.tab === 'history') main.innerHTML = viewHistory();
+
   else if (ui.tab === 'exercises') main.innerHTML = viewExercises();
   else if (ui.tab === 'programs') main.innerHTML = viewPrograms();
   else if (ui.tab === 'food') main.innerHTML = viewNutrition();
@@ -249,11 +259,9 @@ function viewStart() {
   <button class="btn ${p ? 'ghost' : 'primary'} big" data-act="start">${p ? '＋ Вільне тренування' : '▶ Почати тренування'}</button>
   ${last ? `<button class="btn ghost big" data-act="repeat" data-id="${last.id}">↻ Повторити останнє (${esc(fmtDate(last.start))})</button>` : ''}
   ${!p ? `<button class="link small" data-act="goto-programs">Або оберіть програму тренувань →</button>` : ''}
-  <div class="stats">
-    <div class="stat"><b>${thisWeek}</b><span>за 7 днів</span></div>
-    <div class="stat"><b>${S.workouts.length}</b><span>усього</span></div>
-  </div>
-  ${last ? `<h2>Останнє тренування</h2>${workoutCard(last)}` : `<p class="muted center">Тут з'явиться ваша історія. Натисніть «Почати тренування» і додайте вправи.</p>`}`;
+  ${statsBlock(thisWeek)}
+  ${S.workouts.length ? viewCalendar() : ''}
+  ${last ? viewHistory() : `<p class="muted center">Тут з'явиться ваша історія. Натисніть «Почати тренування» і додайте вправи.</p>`}`;
 }
 
 /* ========== Екран: активне тренування ========== */
@@ -266,6 +274,7 @@ function viewActive() {
     <div><div class="muted small">${esc(fmtDate(a.start))}${p ? ` · ${esc(p.days[a.prog.day].name)}` : ''}</div><div class="clock" id="wclock">00:00</div></div>
     <button class="btn primary" data-act="finish">Завершити</button>
   </div>
+  ${cards && !S.settings.wuHint ? `<div class="card hintcard small">💡 Торкніться номера підходу, щоб позначити його як розминочний («Р»): він не впливатиме на статистику й рекорди. <button class="link small" data-act="hide-wu-hint">Зрозуміло</button></div>` : ''}
   ${cards || '<p class="muted center">Додайте першу вправу</p>'}
   <button class="btn ghost big" data-act="pick">＋ Додати вправу</button>
   <button class="btn danger-text" data-act="cancel">Скасувати тренування</button>`;
@@ -276,14 +285,16 @@ function exCard(it, i) {
   const prev = lastSetsFor(it.exId);
   const t = ex.type;
   const cols = t === 't' ? `<span>${esc(ex.unit || 'с')}</span>` : t === 'bw' ? `<span>+кг</span><span>повт</span>` : `<span>кг</span><span>повт</span>`;
+  let wn = 0;
   const rows = it.sets.map((s, j) => {
-    const p = prev && prev[j];
+    const p = prevSetFor(prev, it.sets, j);
+    const label = s.wu ? 'Р' : ++wn;
     const inputs = t === 't'
       ? `<input inputmode="decimal" data-f="t" data-i="${i}" data-s="${j}" value="${s.t != null ? fmt(s.t) : ''}" placeholder="${p && p.t != null ? fmt(p.t) : ''}">`
       : `<input inputmode="decimal" data-f="w" data-i="${i}" data-s="${j}" value="${s.w != null ? fmt(s.w) : ''}" placeholder="${p && p.w != null ? fmt(p.w) : (t === 'bw' ? '0' : '')}">
          <input inputmode="numeric" data-f="r" data-i="${i}" data-s="${j}" value="${s.r ?? ''}" placeholder="${p && p.r != null ? p.r : ''}">`;
     return `<div class="set-row ${s.done ? 'done' : ''} ${t === 't' ? 'one' : ''}">
-      <span class="n">${j + 1}</span><span class="prev">${p ? esc(setLabel(p, ex)) : '—'}</span>${inputs}
+      <button class="n ${s.wu ? 'wu' : ''}" data-act="wu" data-i="${i}" data-s="${j}" aria-label="Розминочний підхід">${label}</button><span class="prev">${p ? esc(setLabel(p, ex)) : '—'}</span>${inputs}
       <button class="check" data-act="done" data-i="${i}" data-s="${j}" aria-label="Підхід виконано">✓</button></div>`;
   }).join('');
   // Ціль із програми + підказка щодо прогресії
@@ -293,13 +304,13 @@ function exCard(it, i) {
     const unit = t === 't' ? ` ${ex.unit || 'с'}` : '';
     goal = `<div class="goal">Ціль: ${tg.sets} × ${esc(tg.reps)}${unit}${tg.ss ? ' · <b>⚡ суперсет з наступною</b>' : ''}${tg.note ? ` · ${esc(tg.note)}` : ''}</div>`;
     const rr = parseReps(tg.reps);
-    if (rr && prev && t !== 't' && prev.length >= tg.sets && prev.slice(0, tg.sets).every(s => (s.r || 0) >= rr[1])) {
+    if (rr && prev && t !== 't' && work(prev).length >= tg.sets && work(prev).slice(0, tg.sets).every(s => (s.r || 0) >= rr[1])) {
       goal += `<div class="hint">↑ Минулого разу всі підходи на верхній межі (${rr[1]}). ${t === 'bw' ? 'Додайте повтор або додаткову вагу.' : 'Час додати вагу: +2,5 кг (або найменший крок).'}</div>`;
     }
   }
   return `<div class="card ex-card ${tg && tg.ss ? 'ss' : ''}">
     <div class="ex-head">
-      <button class="ex-title" data-act="ex-info" data-id="${esc(it.exId)}">${thumb(it.exId)}<span class="ex-name">${esc(ex.name)}</span></button>
+      <button class="ex-title" data-act="ex-info" data-id="${esc(it.exId)}">${thumb(it.exId)}<span><span class="ex-name">${esc(ex.name)}</span><small class="ex-mus">${esc(muscleShort(ex))}</small></span></button>
       <button class="icon" data-act="ex-menu" data-i="${i}" aria-label="Меню">⋯</button>
     </div>
     ${goal}
@@ -339,8 +350,8 @@ async function finishWorkout() {
   const items = a.items.map(it => ({
     exId: it.exId, name: it.name,
     sets: it.sets.filter(s => s.done || s.r != null || s.t != null).map(s => {
-      const o = {}; if (s.w != null) o.w = s.w; if (s.r != null) o.r = s.r; if (s.t != null) o.t = s.t; return o;
-    }).filter(s => Object.keys(s).length),
+      const o = {}; if (s.w != null) o.w = s.w; if (s.r != null) o.r = s.r; if (s.t != null) o.t = s.t; if (s.at) o.at = s.at; if (s.wu) o.wu = true; return o;
+    }).filter(s => s.w != null || s.r != null || s.t != null),
   })).filter(it => it.sets.length);
   if (!items.length) {
     if (await ask('Немає жодного заповненого підходу. Скасувати тренування?', 'Скасувати', true)) { S.active = null; save(); stopRest(); render(); }
@@ -356,8 +367,7 @@ async function finishWorkout() {
     if (p && S.program && S.program.id === p.id) S.program.next = (a.prog.day + 1) % p.days.length;
   }
   S.workouts.push(w); S.active = null; save(); stopRest();
-  toast(`Збережено: ${items.length} впр., ${fmtDur(w.end - w.start)}`);
-  render();
+  render(); openSummary(w.id, true);
 }
 
 /* ========== Вибір вправ ========== */
@@ -379,7 +389,7 @@ function openPicker(onPick = addExercises, title = 'Додати вправи') 
     const list = filterEx(allEx(), { group, kind, q });
     $('#plist').innerHTML = list.length ? list.map(e => `<div class="ex-item ${sel.has(e.id) ? 'sel' : ''}" data-id="${esc(e.id)}">
       <button class="thumb-btn" data-prev="${esc(e.id)}" aria-label="Як виконувати">${thumb(e.id)}</button>
-      <span class="grow"><b>${esc(e.name)}</b><small>${esc(groupName(e.group))} · ${esc(e.eq)}</small></span><i>${sel.has(e.id) ? '✓' : '＋'}</i></div>`).join('')
+      <span class="grow"><b>${esc(e.name)}</b><small>${esc(muscleShort(e))} · ${esc(e.eq)}</small></span><i>${sel.has(e.id) ? '✓' : '＋'}</i></div>`).join('')
       : `<p class="muted center">Нічого не знайдено.<br><button class="link" data-act="new-custom">Створити власну вправу</button></p>`;
     const b = $('#padd'); b.disabled = !sel.size; b.textContent = sel.size ? `Додати (${sel.size})` : 'Додати';
   };
@@ -403,17 +413,20 @@ function openCustomForm(prefill = '', onDone) {
     <div class="sheet-body form">
       <label>Назва<input id="cname" value="${esc(prefill)}" maxlength="80"></label>
       <label>Група м'язів<select id="cgroup">${GROUPS.map(g => `<option value="${g.id}">${esc(g.name)}</option>`).join('')}</select></label>
+      <label>Основний м’яз<select id="cmus">${Object.entries(MUSCLES).map(([k, n]) => `<option value="${k}" ${k === 'chest' ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select></label>
       <label>Обладнання<select id="ceq">${EQUIPMENT.map(e => `<option>${esc(e)}</option>`).join('')}</select></label>
       <label>Що записувати<select id="ctype">
         <option value="w">Вага × повтори</option><option value="bw">Повтори (власна вага + додаткова)</option>
         <option value="ts">Час у секундах</option><option value="tm">Час у хвилинах</option></select></label>
       <button class="btn primary big" id="csave">Зберегти</button>
     </div>`);
+  $('#cmus').value = GROUP_DEFAULT_MUSCLE.chest;
+  el.querySelector('#cgroup').addEventListener('change', e => { $('#cmus').value = GROUP_DEFAULT_MUSCLE[e.target.value] || 'abs'; });
   el.querySelector('#csave').addEventListener('click', () => {
     const name = $('#cname').value.trim();
     if (!name) { toast('Вкажіть назву'); return; }
     const tv = $('#ctype').value;
-    const ex = { id: 'c_' + uid(), name, group: $('#cgroup').value, eq: $('#ceq').value, type: tv.startsWith('t') ? 't' : tv, unit: tv === 'ts' ? 'с' : tv === 'tm' ? 'хв' : null, custom: true };
+    const ex = { id: 'c_' + uid(), name, group: $('#cgroup').value, eq: $('#ceq').value, type: tv.startsWith('t') ? 't' : tv, unit: tv === 'ts' ? 'с' : tv === 'tm' ? 'хв' : null, custom: true, m: [$('#cmus').value], s: [] };
     S.custom.push(ex); save(); toast('Вправу створено');
     if (onDone) onDone(ex.id); else { closeSheet(); render(); }
   });
@@ -425,6 +438,7 @@ function openExMenu(i) {
   const el = openSheet(`<div class="sheet-body menu">
     <button class="btn ghost" data-m="up" ${i === 0 ? 'disabled' : ''}>↑ Перемістити вище</button>
     <button class="btn ghost" data-m="down" ${i === n - 1 ? 'disabled' : ''}>↓ Перемістити нижче</button>
+    <button class="btn ghost" data-m="warmup">＋ Розминочний підхід на початок</button>
     <button class="btn ghost" data-m="replace">⇄ Замінити вправу</button>
     <button class="btn danger" data-m="del">Видалити вправу з тренування</button>
     <button class="btn ghost" data-act="close-sheet">Закрити</button></div>`);
@@ -434,6 +448,7 @@ function openExMenu(i) {
     if (m === 'up') [items[i - 1], items[i]] = [items[i], items[i - 1]];
     if (m === 'down') [items[i + 1], items[i]] = [items[i], items[i + 1]];
     if (m === 'del') { closeSheet(); if (!await ask('Видалити вправу з цього тренування?', 'Видалити', true)) return; items.splice(i, 1); }
+    if (m === 'warmup') { const f = items[i].sets.find(x => !x.wu); items[i].sets.unshift({ wu: true, done: false, w: f && f.w != null ? Math.round(f.w * 0.5 / 2.5) * 2.5 : undefined }); }
     if (m === 'replace') {
       closeSheet();
       openPicker(ids => {
@@ -447,37 +462,155 @@ function openExMenu(i) {
   });
 }
 
-/* ========== Історія ========== */
-function workoutCard(w) {
-  const names = w.items.map(it => esc((exById(it.exId) || it).name)).join(' · ');
-  const vol = workoutVolume(w);
-  return `<button class="card wcard" data-act="open-w" data-id="${w.id}">
-    <div class="row between"><b>${esc(fmtDate(w.start))}</b><span class="muted small">${fmtDur(w.end - w.start)}</span></div>
-    <div class="muted small">${w.items.length} впр. · ${w.items.reduce((n, it) => n + it.sets.length, 0)} підх.${vol ? ` · ${fmt(Math.round(vol))} кг тоннаж` : ''}</div>
-    <div class="names">${names}</div></button>`;
-}
-function viewHistory() {
-  const list = finishedSorted();
-  if (!list.length) return `<h1>Історія</h1><p class="muted center">Ще немає завершених тренувань.</p>`;
-  let html = '<h1>Історія</h1>', cur = '';
-  for (const w of list) {
-    const d = new Date(w.start); const key = `${MONTHS_NOM[d.getMonth()]} ${d.getFullYear()}`;
-    if (key !== cur) { html += `<h2>${key}</h2>`; cur = key; }
-    html += workoutCard(w);
+/* ========== Мапа м'язів ========== */
+// Ліва половина фігури (x < 60); права — дзеркальна копія. Стилізовано, не анатомічний атлас.
+const BODY_FRONT = {
+  traps: ['M55,30 L45,36 L56,38 Z'],
+  delt_s: ['M43,35 C35,35 29,40 29,48 L33,50 C34,44 37,40 43,38 Z'],
+  delt_f: ['M43,38 C37,40 34,44 33,50 L38,53 C39,47 42,43 47,41 Z'],
+  chest_up: ['M60,38 L48,39 C44,41 41,45 40,49 L60,48 Z'],
+  chest: ['M60,49 L40,50 C40,56 43,60 48,62 C53,63 57,61 60,60 Z'],
+  biceps: ['M33,52 C30,57 30,63 31,70 L37,71 C38,65 38,58 38,54 Z'],
+  brach: ['M31,60 C29,64 28,68 29,72 L31,72 C30,68 30,64 32,60 Z'],
+  forearm: ['M29,74 C26,81 24,88 23,96 L28,97 C31,89 34,82 36,73 Z'],
+  abs: ['M60,62 L51,63 C50,72 50,84 52,96 L60,98 Z'],
+  obliq: ['M49,63 C44,65 42,71 42,78 C43,86 46,92 51,96 L51,94 C49,84 49,72 50,63 Z'],
+  quads: ['M51,101 C44,103 40,113 40,126 C40,139 43,149 47,155 L55,155 C57,141 58,121 57,105 Z'],
+  adduct: ['M57.5,105 C58.5,116 58.5,129 56.5,141 L59.5,139 C60,126 60,113 60,103 Z'],
+  calves: ['M46,164 C44,174 45,186 47,197 L53,197 C55,186 55,172 54,164 Z'],
+};
+const BODY_FRONT_BASE = ['M50,96 L60,99 L60,103 L57,105 L51,101 Z', 'M47,156 L55,156 L54,163 L46,163 Z', 'M46,198 L54,198 L55,206 L44,206 Z',
+  'M20,97 L29,98 L27,108 L21,107 Z', 'M55,26 L60,26 L60,37 L56,37 Z'];
+const BODY_BACK = {
+  traps: ['M60,25 L55,29 C49,32 45,35 42,37 L51,43 L60,52 Z'],
+  delt_s: ['M42,35 C35,35 29,40 29,47 L31,48 C32,43 36,39 42,37 Z'],
+  delt_r: ['M42,37 C36,39 32,43 31,49 L36,51 C37,46 40,42 45,40 Z'],
+  triceps: ['M31,52 C28,58 28,64 30,71 L37,71 C38,64 38,58 36,52 Z'],
+  forearm: ['M29,73 C26,80 24,88 23,96 L28,97 C31,89 34,82 36,72 Z'],
+  midback: ['M51,44 L60,53 L60,67 L57,67 C56,60 55,52 50,45 Z'],
+  lats: ['M45,41 L50,45 C55,52 56,60 57,68 L56,79 L49,77 C44,68 42,57 44,47 Z'],
+  lowback: ['M57,69 L60,69 L60,93 L53,93 C53,86 54,78 57,71 Z'],
+  glute_med: ['M48,84 C44,88 42,94 42,100 L49,98 L53,93 C52,90 50,87 48,84 Z'],
+  glutes: ['M53,94 L60,95 L60,113 C54,115 47,113 43,107 C42,101 45,98 50,96 Z'],
+  hams: ['M44,111 C42,123 43,139 47,153 L55,153 C57,141 58,127 58,115 C53,116 48,115 44,111 Z'],
+  calves: ['M46,161 C43,169 43,180 46,190 L54,190 C56,180 56,169 54,161 Z'],
+};
+const BODY_BACK_BASE = ['M47,154 L55,154 L54,160 L46,160 Z', 'M46,191 L54,191 L54,199 L47,199 Z', 'M47,200 L54,200 L55,206 L45,206 Z',
+  'M20,97 L29,98 L27,108 L21,107 Z', 'M58,113 L60,113 L60,117 L58,117 Z'];
+const MIRROR = 'matrix(-1 0 0 1 120 0)';
+// scores: { muscle: 0..1 } — інтенсивність підсвічування
+function bodyFigure(map, base, scores, dx) {
+  const paths = d => `<path d="${d}"/><path d="${d}" transform="${MIRROR}"/>`;
+  let s = `<g transform="translate(${dx},0)"><ellipse cx="60" cy="14" rx="9" ry="11" fill="#4a505c"/><g fill="#4a505c">${base.map(paths).join('')}</g>`;
+  for (const [m, ds] of Object.entries(map)) {
+    const v = scores[m] || 0;
+    const fill = v ? `fill="#ff7a1a" fill-opacity="${(0.3 + 0.7 * v).toFixed(2)}"` : 'fill="#353a44"';
+    s += `<g ${fill} stroke="#14161a" stroke-width="0.6"><title>${esc(MUSCLES[m])}</title>${ds.map(paths).join('')}</g>`;
   }
-  return html;
+  return s + '</g>';
 }
-function openWorkout(id) {
+function bodySvg(scores) {
+  return `<svg class="body" viewBox="0 0 250 222" role="img" aria-label="Мапа задіяних м\u2019язів">
+    ${bodyFigure(BODY_FRONT, BODY_FRONT_BASE, scores, 0)}${bodyFigure(BODY_BACK, BODY_BACK_BASE, scores, 130)}
+    <text x="60" y="219" text-anchor="middle" fill="#8b93a1" font-size="9" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif">спереду</text>
+    <text x="190" y="219" text-anchor="middle" fill="#8b93a1" font-size="9" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif">ззаду</text></svg>`;
+}
+function exMuscles(ex) {
+  if (!ex) return { m: [], s: [] };
+  if (ex.m && ex.m.length) return { m: ex.m, s: ex.s || [] };
+  return { m: [GROUP_DEFAULT_MUSCLE[ex.group] || 'abs'], s: [] };
+}
+const muscleNames = list => list.map(x => MUSCLES[x] || x).join(', ');
+function muscleShort(ex) { const mm = exMuscles(ex); return muscleNames(mm.m); }
+function exScores(ex) { const mm = exMuscles(ex); const sc = {}; mm.s.forEach(x => sc[x] = 0.35); mm.m.forEach(x => sc[x] = 1); return sc; }
+
+/* ========== Статистика тренування ========== */
+function workoutStats(w) {
+  let sets = 0, vol = 0; const ms = {}, msSets = {}; const ats = [];
+  for (const it of w.items) {
+    const mm = exMuscles(exById(it.exId));
+    for (const st of work(it.sets)) {
+      sets++; vol += (st.w || 0) * (st.r || 0);
+      mm.m.forEach(x => { ms[x] = (ms[x] || 0) + 1; msSets[x] = (msSets[x] || 0) + 1; });
+      mm.s.forEach(x => { ms[x] = (ms[x] || 0) + 0.5; });
+      if (st.at) ats.push(st.at);
+    }
+  }
+  ats.sort((a, b) => a - b);
+  // паузи між відмітками підходів; довше 20 хв — вважаємо перервою, не відпочинком
+  const gaps = ats.slice(1).map((t, i) => t - ats[i]).filter(g => g > 5000 && g < 20 * 60000);
+  const avgRest = gaps.length ? gaps.reduce((a, b) => a + b, 0) / gaps.length : null;
+  const max = Math.max(0, ...Object.values(ms));
+  const scores = {}; for (const [k, v] of Object.entries(ms)) if (k !== 'cardio') scores[k] = max ? v / max : 0;
+  return { sets, vol, ms, msSets, scores, avgRest, n: w.items.length, dur: w.end - w.start };
+}
+function personalRecords(w) {
+  const out = [];
+  for (const it of w.items) {
+    const ex = exById(it.exId); if (!ex) continue;
+    const before = S.workouts.filter(x => x.id !== w.id && x.start < w.start).flatMap(x => x.items.filter(i => i.exId === it.exId).flatMap(i => work(i.sets)));
+    const cur = work(it.sets); if (!cur.length) continue;
+    if (!before.length) continue;
+    if (ex.type === 'w') {
+      const bW = Math.max(0, ...before.filter(s => s.r).map(s => s.w || 0)), nW = Math.max(0, ...cur.filter(s => s.r).map(s => s.w || 0));
+      const bE = Math.max(0, ...before.map(s => e1rm(s.w, s.r))), nE = Math.max(0, ...cur.map(s => e1rm(s.w, s.r)));
+      if (nW > bW) out.push(`${ex.name}: нова максимальна вага ${fmt(nW)} кг (було ${fmt(bW)})`);
+      else if (nE > bE + 0.01) out.push(`${ex.name}: новий розрахунковий 1ПМ ${fmt(Math.round(nE * 10) / 10)} кг`);
+    } else if (ex.type === 'bw') {
+      const b = Math.max(0, ...before.map(s => s.r || 0)), n = Math.max(0, ...cur.map(s => s.r || 0));
+      if (n > b) out.push(`${ex.name}: ${n} повторів (було ${b})`);
+    } else {
+      const b = Math.max(0, ...before.map(s => s.t || 0)), n = Math.max(0, ...cur.map(s => s.t || 0));
+      if (n > b) out.push(`${ex.name}: ${fmt(n)} ${ex.unit || 'с'} (було ${fmt(b)})`);
+    }
+  }
+  return out;
+}
+function previousSimilar(w) {
+  const ids = new Set(w.items.map(i => i.exId));
+  return finishedSorted().find(x => x.id !== w.id && x.start < w.start && (
+    (w.prog && x.prog && x.prog.id === w.prog.id && x.prog.day === w.prog.day) ||
+    (() => { const o = new Set(x.items.map(i => i.exId)); const inter = [...ids].filter(i => o.has(i)).length; return inter / new Set([...ids, ...o]).size >= 0.6; })()));
+}
+function setList(sets, ex) { let n = 0; return sets.map(s => `<span class="${s.wu ? 'wu-l' : ''}">${s.wu ? 'Р' : ++n}. ${esc(setLabel(s, ex))}</span>`).join(''); }
+const fmtRest = ms => ms == null ? '—' : fmtClock(Math.round(ms / 1000));
+
+function openSummary(id, fresh = false) {
   const w = S.workouts.find(x => x.id === id); if (!w) return;
+  const st = workoutStats(w), prs = personalRecords(w), prev = previousSimilar(w);
+  const p = w.prog && progById(w.prog.id);
+  let cmp = '';
+  if (prev) {
+    const pv = workoutVolume(prev);
+    if (pv && st.vol) { const d = Math.round(100 * (st.vol - pv) / pv); cmp = `Тоннаж ${d >= 0 ? '+' : ''}${d}% порівняно з ${esc(fmtDate(prev.start))} (${fmt(Math.round(pv))} кг)`; }
+  }
+  const muscles = Object.entries(st.ms).filter(([k]) => k !== 'cardio').sort((a, b) => b[1] - a[1]);
   const body = w.items.map(it => {
     const ex = exById(it.exId) || { name: it.name, type: 'w' };
     return `<div class="wd-ex"><button class="link" data-act="ex-info" data-id="${esc(it.exId)}"><b>${esc(ex.name)}</b></button>
-      <div class="wd-sets">${it.sets.map((s, j) => `<span>${j + 1}. ${esc(setLabel(s, ex))}</span>`).join('')}</div></div>`;
+      <div class="wd-sets">${setList(it.sets, ex)}</div></div>`;
   }).join('');
   const el = openSheet(`
-    <div class="sheet-head"><b>${esc(fmtDate(w.start))}, ${new Date(w.start).getFullYear()}</b><button class="icon" data-act="close-sheet">✕</button></div>
-    <div class="sheet-body scroll"><p class="muted small">${pad(new Date(w.start).getHours())}:${pad(new Date(w.start).getMinutes())} · ${fmtDur(w.end - w.start)}</p>${body}</div>
-    <div class="sheet-foot row gap"><button class="btn danger" data-m="del">Видалити</button><button class="btn primary grow" data-m="repeat">↻ Повторити</button></div>`, { full: true });
+    <div class="sheet-head"><b>${fresh ? 'Тренування завершено 💪' : `${esc(fmtDate(w.start))}, ${new Date(w.start).getFullYear()}`}</b><button class="icon" data-act="close-sheet">✕</button></div>
+    <div class="sheet-body scroll">
+      <p class="muted small">${fresh ? esc(fmtDate(w.start)) + ' · ' : ''}${pad(new Date(w.start).getHours())}:${pad(new Date(w.start).getMinutes())}${p ? ` · ${esc(p.name)}, ${esc(p.days[w.prog.day] ? p.days[w.prog.day].name : '')}` : ''}</p>
+      <div class="sgrid">
+        <div class="stat"><b>${fmtDur(st.dur)}</b><span>тривалість</span></div>
+        <div class="stat"><b>${fmt(Math.round(st.vol))}</b><span>кг піднято</span></div>
+        <div class="stat"><b>${st.n}</b><span>вправ</span></div>
+        <div class="stat"><b>${st.sets}</b><span>підходів</span></div>
+        <div class="stat wide"><b>${fmtRest(st.avgRest)}</b><span>середній час між підходами${st.avgRest == null ? ' (відмічайте підходи ✓)' : ''}</span></div>
+      </div>
+      ${cmp ? `<p class="small cmp">${cmp}</p>` : ''}
+      ${dayFoodBlock(w, fresh)}
+      ${prs.length ? `<div class="card prs"><b>🏆 Рекорди</b>${prs.map(x => `<div class="small">${esc(x)}</div>`).join('')}</div>` : ''}
+      <h3>Задіяні м\u2019язи</h3>
+      ${bodySvg(st.scores)}
+      <div class="mlist">${muscles.map(([k, v]) => `<div class="mrow2"><span>${esc(MUSCLES[k])}</span><span class="mbar2"><i style="width:${Math.round(100 * v / muscles[0][1])}%"></i></span><span class="muted small">${st.msSets[k] ? st.msSets[k] + ' підх.' : 'допоміжно'}</span></div>`).join('')}</div>
+      <h3>Вправи</h3>${body}
+    </div>
+    <div class="sheet-foot row gap">${fresh ? `<button class="btn ghost" data-act="share-w" data-id="${w.id}">📤 Поділитися</button><button class="btn primary big grow" data-act="close-sheet">Готово</button>`
+      : `<button class="btn danger" data-m="del" aria-label="Видалити">🗑</button><button class="btn ghost" data-act="share-w" data-id="${w.id}">📤 Поділитися</button><button class="btn primary grow" data-m="repeat">↻ Повторити</button>`}</div>`, { full: true });
   el.addEventListener('click', async e => {
     const m = e.target.closest('[data-m]')?.dataset.m; if (!m) return;
     if (m === 'repeat') { closeSheet(); repeatWorkout(w.id); }
@@ -487,6 +620,30 @@ function openWorkout(id) {
     }
   });
 }
+
+/* ========== Історія (у вкладці «Тренування») ========== */
+function workoutCard(w) {
+  const names = w.items.map(it => esc((exById(it.exId) || it).name)).join(' · ');
+  const vol = workoutVolume(w);
+  const p = w.prog && progById(w.prog.id);
+  return `<button class="card wcard" data-act="open-w" data-id="${w.id}">
+    <div class="row between"><b>${esc(fmtDate(w.start))}${p && p.days[w.prog.day] ? ` · ${esc(p.days[w.prog.day].name)}` : ''}</b><span class="muted small">${fmtDur(w.end - w.start)}</span></div>
+    <div class="muted small">${w.items.length} впр. · ${w.items.reduce((n, it) => n + work(it.sets).length, 0)} підх.${vol ? ` · ${fmt(Math.round(vol))} кг` : ''}</div>
+    <div class="names">${names}</div></button>`;
+}
+function viewHistory() {
+  const list = finishedSorted();
+  if (!list.length) return '';
+  let html = '<h2 class="hist-title">Історія</h2>', cur = '';
+  for (const w of list.slice(0, ui.histLimit)) {
+    const d = new Date(w.start); const key = `${MONTHS_NOM[d.getMonth()]} ${d.getFullYear()}`;
+    if (key !== cur) { html += `<div class="month">${key}</div>`; cur = key; }
+    html += workoutCard(w);
+  }
+  if (list.length > ui.histLimit) html += `<button class="btn ghost" data-act="more-hist">Показати ще (${list.length - ui.histLimit})</button>`;
+  return html;
+}
+function openWorkout(id) { openSummary(id, false); }
 async function repeatWorkout(id) {
   if (S.active) { toast('Спершу завершіть поточне тренування'); return; }
   const w = S.workouts.find(x => x.id === id); if (!w) return;
@@ -504,7 +661,7 @@ function viewExercises() {
   <div class="chips">${chips.map(c => `<button class="chip ${c.id === ui.group ? 'on' : ''}" data-act="exg" data-g="${c.id}">${esc(c.name)}</button>`).join('')}</div>
   <button class="btn ghost" data-act="new-custom">＋ Власна вправа</button>
   <div id="exlist">${list.map(e => `<button class="ex-item" data-act="ex-info" data-id="${esc(e.id)}">${thumb(e.id)}
-    <span class="grow"><b>${esc(e.name)}</b><small>${esc(groupName(e.group))} · ${esc(e.eq)}${e.custom ? ' · власна' : ''}</small></span>${counts[e.id] ? `<i class="cnt">${counts[e.id]}</i>` : ''}</button>`).join('') || '<p class="muted center">Нічого не знайдено</p>'}</div>`;
+    <span class="grow"><b>${esc(e.name)}</b><small>${esc(muscleShort(e))} · ${esc(e.eq)}${e.custom ? ' · власна' : ''}</small></span>${counts[e.id] ? `<i class="cnt">${counts[e.id]}</i>` : ''}</button>`).join('') || '<p class="muted center">Нічого не знайдено</p>'}</div>`;
 }
 
 // Анімація: два кадри по черзі
@@ -531,6 +688,9 @@ function openExInfo(id) {
     <div class="sheet-head"><b>${esc(ex.name)}</b><button class="icon" data-act="close-sheet">✕</button></div>
     <div class="sheet-body scroll">
       ${anim(ex.id)}
+      <div class="minfo"><div><span class="muted small">Основні м’язи</span><b>${esc(muscleNames(exMuscles(ex).m))}</b></div>
+        ${exMuscles(ex).s.length ? `<div><span class="muted small">Допоміжні</span><span>${esc(muscleNames(exMuscles(ex).s))}</span></div>` : ''}</div>
+      ${bodySvg(exScores(ex))}
       <p class="muted small">${esc(groupName(ex.group))} · ${esc(ex.eq)} · тренувань: ${st.hist.length}</p>
       <div class="stats">${recs}</div>
       ${st.hist.length >= 2 ? `<h3>${metricName}</h3><canvas id="chart" height="180"></canvas>` : st.hist.length ? '' : '<p class="muted">Ще немає записів з цією вправою.</p>'}
@@ -626,6 +786,7 @@ function viewSettings() {
     <label>Таймер відпочинку після підходу
       <select id="rest">${rests.map(r => `<option value="${r}" ${r === S.settings.rest ? 'selected' : ''}>${r ? fmtClock(r) : 'вимкнено'}</option>`).join('')}</select></label>
   </div>
+  ${settingsExtras()}
   <h2>Резервна копія</h2>
   <div class="card">
     <p class="small">Усі дані (тренування, харчування, параметри) зберігаються лише в цьому браузері на цьому телефоні й нікуди не надсилаються. Якщо очистити дані браузера або видалити застосунок, журнал зникне, тому час від часу робіть копію.</p>
@@ -636,7 +797,7 @@ function viewSettings() {
   <h2>Сховище</h2>
   <div class="card small" id="storinfo">…</div>
   <h2>Про застосунок</h2>
-  <div class="card small muted">Журнал тренувань · v3.0<br>Працює офлайн. Щоб дані не стиралися на iPhone, встановіть застосунок на головний екран: Safari → «Поділитися» → «На початковий екран».<br><br>Зображення вправ: <a href="https://github.com/yuhonas/free-exercise-db" target="_blank" rel="noopener">free-exercise-db</a> (суспільне надбання). Дані про продукти за штрихкодом: <a href="https://world.openfoodfacts.org" target="_blank" rel="noopener">Open Food Facts</a> (ODbL), при скануванні туди надсилається лише номер штрихкоду. Сканер: html5-qrcode (Apache 2.0).</div>
+  <div class="card small muted">Журнал тренувань · v5.0<br>Працює офлайн. Щоб дані не стиралися на iPhone, встановіть застосунок на головний екран: Safari → «Поділитися» → «На початковий екран».<br><br>Зображення вправ: <a href="https://github.com/yuhonas/free-exercise-db" target="_blank" rel="noopener">free-exercise-db</a> (суспільне надбання). Дані про продукти за штрихкодом: <a href="https://world.openfoodfacts.org" target="_blank" rel="noopener">Open Food Facts</a> (ODbL), при скануванні туди надсилається лише номер штрихкоду. Сканер: html5-qrcode (Apache 2.0).</div>
   <button class="btn danger-text" data-act="wipe">Видалити всі дані</button>`;
 }
 async function fillStorageInfo() {
@@ -709,24 +870,27 @@ document.addEventListener('click', async e => {
       save(); render(); break;
     }
     case 'del-set': S.active.items[i].sets.pop(); save(); render(); break;
+    case 'wu': { const st = S.active.items[i].sets[s]; st.wu = !st.wu; save(); render(); toast(st.wu ? 'Розминочний підхід: не впливає на статистику й рекорди' : 'Робочий підхід'); break; }
+    case 'hide-wu-hint': S.settings.wuHint = true; save(); render(); break;
     case 'done': {
       const it = S.active.items[i], set = it.sets[s];
       if (!set.done) {
         // якщо поле порожнє — беремо значення з «минулого разу»
-        const prev = lastSetsFor(it.exId); const p = prev && prev[s];
+        const prev = lastSetsFor(it.exId); const p = prevSetFor(prev, it.sets, s);
         const ex = exById(it.exId) || { type: 'w' };
         if (p) { if (set.w == null && p.w != null) set.w = p.w; if (set.r == null && p.r != null) set.r = p.r; if (set.t == null && p.t != null) set.t = p.t; }
         const filled = ex.type === 't' ? set.t != null : set.r != null;
         if (!filled) { toast(ex.type === 't' ? 'Вкажіть час' : 'Вкажіть кількість повторів'); return; }
-        set.done = true; save(); render();
+        set.done = true; set.at = Date.now(); save(); render();
         if (ex.type !== 't' && !(it.target && it.target.ss)) startRest();  // у суперсеті — без відпочинку
-      } else { set.done = false; save(); render(); }
+      } else { set.done = false; delete set.at; save(); render(); }
       break;
     }
     case 'ex-menu': openExMenu(i); break;
     case 'ex-info': openExInfo(t.dataset.id); break;
     case 'ex-anim': showAnimPopup(t.dataset.id); break;
     case 'open-w': openWorkout(t.dataset.id); break;
+    case 'more-hist': ui.histLimit += 30; render(); break;
     case 'exg': ui.group = t.dataset.g; render(); break;
     case 'exk': ui.kind = t.dataset.k; render(); break;
     case 'goto-programs': setTab('programs'); break;
@@ -781,7 +945,8 @@ document.addEventListener('keydown', e => {
 document.addEventListener('visibilitychange', () => { if (!document.hidden) tickRest(); });
 
 /* ========== Старт ========== */
-render();
+// малюємо після завантаження всіх модулів (харчування, календар тощо)
+document.addEventListener('DOMContentLoaded', () => render());
 if ('serviceWorker' in navigator && location.protocol === 'https:') {
   navigator.serviceWorker.register('sw.js').catch(() => { });
 }

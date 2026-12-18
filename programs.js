@@ -223,3 +223,224 @@ const PROGRAMS = [
     ],
   },
 ];
+
+// ===== v4: додаткові програми =====
+PROGRAMS.push(
+  {
+    id: 'phul', name: 'PHUL (сила + маса)', level: 'Середній', freq: '4 рази на тиждень', goal: 'Сила і маса одночасно',
+    rest: 120, restDays: 1,
+    about: 'Power Hypertrophy Upper Lower: два силові дні (мало повторів, великі ваги) і два об\u2019ємні (більше повторів) з поділом на верх і низ. Поєднує силовий і бодібілдерський підходи.',
+    who: 'Середній рівень, хто хоче рости і в силі, і в об\u2019ємах.',
+    schedule: 'Пн — Верх (сила), Вт — Низ (сила), Чт — Верх (маса), Пт — Низ (маса).',
+    tips: [
+      'У силові дні відпочивайте 2–3 хв між підходами, в об\u2019ємні — 60–90 с.',
+      'Силові дні — без відмови: залишайте 1–2 повтори в запасі, щоб техніка не сипалась.',
+      'Якщо не відновлюєтесь — зробіть 3, а не 4 підходи в перших вправах.',
+    ],
+    days: [
+      { name: 'Верх · сила', ex: [
+        { id: 'bench', sets: 4, reps: '3–5' }, { id: 'db_bench_incline', sets: 3, reps: '6–10' }, { id: 'bb_row', sets: 4, reps: '3–5' },
+        { id: 'lat_pulldown', sets: 3, reps: '6–10' }, { id: 'ohp', sets: 3, reps: '5–8' }, { id: 'bb_curl', sets: 2, reps: '6–10' }, { id: 'skullcrusher', sets: 2, reps: '6–10' },
+      ] },
+      { name: 'Низ · сила', ex: [
+        { id: 'squat', sets: 4, reps: '3–5' }, { id: 'deadlift', sets: 3, reps: '3–5' }, { id: 'leg_press', sets: 3, reps: '10–15' },
+        { id: 'lying_leg_curl', sets: 3, reps: '6–10' }, { id: 'standing_calf', sets: 4, reps: '6–10' },
+      ] },
+      { name: 'Верх · маса', ex: [
+        { id: 'bench_incline', sets: 3, reps: '8–12' }, { id: 'db_fly', sets: 3, reps: '8–12' }, { id: 'cable_row', sets: 3, reps: '8–12' },
+        { id: 'db_row', sets: 3, reps: '8–12' }, { id: 'lateral_raise', sets: 3, reps: '8–12' }, { id: 'incline_db_curl', sets: 3, reps: '8–12' }, { id: 'rope_pushdown', sets: 3, reps: '8–12' },
+      ] },
+      { name: 'Низ · маса', ex: [
+        { id: 'front_squat', sets: 3, reps: '8–12' }, { id: 'db_lunge', sets: 3, reps: '8–12' }, { id: 'leg_extension', sets: 3, reps: '10–15' },
+        { id: 'seated_leg_curl', sets: 3, reps: '10–15' }, { id: 'seated_calf', sets: 3, reps: '8–12' }, { id: 'leg_press_calf', sets: 3, reps: '8–12' },
+      ] },
+    ],
+  },
+  {
+    id: 'arnold', name: 'Спліт Арнольда (адаптований)', level: 'Досвідчений', freq: '6 разів на тиждень', goal: 'Маса, бодібілдинг',
+    rest: 90, restDays: 1,
+    about: 'Схема, якою тренувався Арнольд Шварценеггер у 70-х: груди + спина, плечі + руки, ноги — і все двічі на тиждень. Оригінал має дуже великий обсяг, тут він трохи зменшений до реалістичного для людини з роботою.',
+    who: 'Досвідченим, хто має час на 6 тренувань і добре відновлюється.',
+    schedule: 'Пн/Чт — Груди і спина, Вт/Пт — Плечі і руки, Ср/Сб — Ноги, Нд — відпочинок.',
+    tips: [
+      'Груди і спину можна чергувати суперсетом (жим → тяга) — так робив сам Арнольд, і це економить час.',
+      'Якщо 6 днів забагато — робіть цикл A-B-C з днем відпочинку після кожних двох-трьох тренувань.',
+      'Не женіться за обсягом оригіналу: якщо сили падають тиждень за тижнем — приберіть по 1 підходу.',
+    ],
+    days: [
+      { name: 'Груди і спина', ex: [
+        { id: 'bench', sets: 4, reps: '8–12' }, { id: 'bench_incline', sets: 4, reps: '8–12' }, { id: 'db_fly', sets: 3, reps: '10–12' },
+        { id: 'pullup', sets: 4, reps: '6–10' }, { id: 'bb_row', sets: 4, reps: '8–12' }, { id: 'db_pullover', sets: 3, reps: '10–12' },
+      ] },
+      { name: 'Плечі і руки', ex: [
+        { id: 'ohp', sets: 4, reps: '8–10' }, { id: 'lateral_raise', sets: 4, reps: '10–12' }, { id: 'rear_delt_fly', sets: 3, reps: '12–15' },
+        { id: 'bb_curl', sets: 4, reps: '8–10' }, { id: 'skullcrusher', sets: 4, reps: '8–10' }, { id: 'incline_db_curl', sets: 3, reps: '10–12' },
+        { id: 'rope_pushdown', sets: 3, reps: '10–12' }, { id: 'wrist_curl', sets: 3, reps: '12–15' },
+      ] },
+      { name: 'Ноги', ex: [
+        { id: 'squat', sets: 4, reps: '8–10' }, { id: 'leg_press', sets: 3, reps: '10–12' }, { id: 'rdl', sets: 3, reps: '8–10' },
+        { id: 'leg_extension', sets: 3, reps: '12–15' }, { id: 'lying_leg_curl', sets: 3, reps: '10–12' }, { id: 'standing_calf', sets: 4, reps: '12–15' },
+        { id: 'crunch', sets: 3, reps: '15–20' },
+      ] },
+    ],
+  },
+  {
+    id: 'yates', name: 'Blood & Guts — Дориан Ятс', level: 'Досвідчений', freq: '4 рази на тиждень', goal: 'Маса, високоінтенсивний тренінг',
+    rest: 120, restDays: 1,
+    about: 'Високоінтенсивна система шестиразового «Містера Олімпія» Дориана Ятса — розвиток ідей Менцера. Після 1–2 розминочних підходів — один робочий до відмови. На відміну від Менцера, більше вправ і тренажерів (зокрема Hammer Strength) і чотири тренування на тиждень.',
+    who: 'Досвідченим, хто вміє працювати до відмови з контрольованою технікою.',
+    schedule: 'Пн — Плечі, трицепс, прес; Вт — Спина і задня дельта; Чт — Груди, біцепс, прес; Пт — Ноги.',
+    tips: [
+      'Записуйте лише робочий підхід. Розминочні — 1–2, поступово наближаючись до робочої ваги.',
+      'Темп повільний і підконтрольний, особливо опускання. Без ривків — Ятс вважав це головним захистом від травм.',
+      'Якщо в робочому підході ще залишаються сили — додайте 1–2 форсованих повтори з партнером, але не частіше, ніж у кількох вправах.',
+      'Новачкам не підходить: спершу 6–12 місяців звичайних програм.',
+    ],
+    days: [
+      { name: 'Плечі, трицепс, прес', ex: [
+        { id: 'smith_shoulder_press', sets: 1, reps: '6–10' }, { id: 'seated_lateral', sets: 1, reps: '8–12' }, { id: 'cable_lateral_raise', sets: 1, reps: '10–12' },
+        { id: 'db_shrug', sets: 1, reps: '10–12' }, { id: 'bar_pushdown', sets: 1, reps: '8–12' }, { id: 'skullcrusher', sets: 1, reps: '8–12' },
+        { id: 'cable_crunch', sets: 1, reps: '15–20' },
+      ] },
+      { name: 'Спина і задня дельта', ex: [
+        { id: 'machine_pullover', sets: 1, reps: '8–12' }, { id: 'machine_pulldown', sets: 1, reps: '8–12' }, { id: 'yates_row', sets: 1, reps: '8–10' },
+        { id: 'low_row', sets: 1, reps: '10–12', note: 'однією рукою' }, { id: 'cable_row', sets: 1, reps: '10–12' }, { id: 'reverse_pec_deck', sets: 1, reps: '10–12' },
+        { id: 'rear_delt_fly', sets: 1, reps: '10–12' }, { id: 'hyperextension', sets: 1, reps: '10–12' }, { id: 'deadlift', sets: 1, reps: '6–8' },
+      ] },
+      { name: 'Груди, біцепс, прес', ex: [
+        { id: 'bench_incline', sets: 1, reps: '6–10' }, { id: 'machine_chest_press', sets: 1, reps: '6–10' }, { id: 'db_fly_incline', sets: 1, reps: '8–10' },
+        { id: 'crossover', sets: 1, reps: '10–12' }, { id: 'incline_db_curl', sets: 1, reps: '8–10' }, { id: 'db_curl', sets: 1, reps: '6–10' },
+        { id: 'machine_curl', sets: 1, reps: '6–10' }, { id: 'captains_chair', sets: 1, reps: '15–20' },
+      ] },
+      { name: 'Ноги', ex: [
+        { id: 'leg_extension', sets: 1, reps: '10–15' }, { id: 'leg_press', sets: 1, reps: '10–12' }, { id: 'hack_squat', sets: 1, reps: '10–12' },
+        { id: 'lying_leg_curl', sets: 1, reps: '10–12' }, { id: 'rdl', sets: 1, reps: '8–10' }, { id: 'standing_leg_curl', sets: 1, reps: '10–12' },
+        { id: 'standing_calf', sets: 1, reps: '8–10' }, { id: 'seated_calf', sets: 1, reps: '8–10' },
+      ] },
+    ],
+  },
+  {
+    id: 'glutes_focus', name: 'Ноги і сідниці (акцент)', level: 'Початківець / середній', freq: '3 рази на тиждень', goal: 'Форма сідниць і ніг',
+    rest: 90, restDays: 1,
+    about: 'Два дні на ноги з пріоритетом сідниць і один день на верх тіла. Найпопулярніший запит серед жінок у залі — але верх тіла теж тренується, щоб фігура була пропорційною.',
+    who: 'Тим, для кого пріоритет — сідниці й ноги. Підходить і новачкам, якщо спершу освоїти техніку сідничного мосту й румунської тяги.',
+    schedule: 'Пн — Сідниці і задня поверхня, Ср — Верх тіла, Пт — Ноги і сідниці.',
+    tips: [
+      'Сідничний міст: у верхній точці затримка на 1–2 с і повне стискання сідниць, поперек не прогинати.',
+      'Румунська тяга — це рух тазом назад, а не нахил спиною. Коліна злегка зігнуті, гриф ковзає по ногах.',
+      'Жим ногами з високою постановкою стоп більше навантажує сідниці й задню поверхню.',
+      'Прогрес у сідницях так само залежить від ваги на штанзі, як і в будь-якому м\u2019язі — не бійтеся важких ваг.',
+    ],
+    days: [
+      { name: 'Сідниці і задня поверхня', ex: [
+        { id: 'hip_thrust', sets: 4, reps: '8–12' }, { id: 'rdl', sets: 3, reps: '8–10' }, { id: 'bulgarian_split_squat', sets: 3, reps: '10–12', note: 'на кожну ногу' },
+        { id: 'cable_kickback', sets: 3, reps: '12–15' }, { id: 'hip_abduction', sets: 3, reps: '15–20' }, { id: 'plank', sets: 3, reps: '30–45' },
+      ] },
+      { name: 'Верх тіла', ex: [
+        { id: 'lat_pulldown', sets: 3, reps: '10–12' }, { id: 'cable_row', sets: 3, reps: '10–12' }, { id: 'db_shoulder_press', sets: 3, reps: '10–12' },
+        { id: 'lateral_raise', sets: 3, reps: '12–15' }, { id: 'machine_chest_press', sets: 3, reps: '10–12' }, { id: 'face_pull', sets: 3, reps: '12–15' },
+        { id: 'rope_pushdown', sets: 2, reps: '12–15' },
+      ] },
+      { name: 'Ноги і сідниці', ex: [
+        { id: 'squat', sets: 4, reps: '8–12' }, { id: 'leg_press', sets: 3, reps: '10–12', note: 'стопи високо на платформі' },
+        { id: 'walking_lunge', sets: 3, reps: '10–12', note: 'на кожну ногу' }, { id: 'lying_leg_curl', sets: 3, reps: '10–12' },
+        { id: 'glute_machine', sets: 3, reps: '12–15' }, { id: 'hip_abduction', sets: 3, reps: '15–20' },
+      ] },
+    ],
+  },
+  {
+    id: 'ppl_machines', name: 'Push / Pull / Legs на тренажерах', level: 'Початківець / середній', freq: '3 або 6 разів на тиждень', goal: 'Маса',
+    rest: 90, restDays: 1,
+    about: 'Той самий поділ на жими, тяги і ноги, але майже повністю на тренажерах — Hammer Strength, Life Fitness, Technogym, які є в більшості мережевих клубів. Безпечно тренуватися до відмови без страхувальника.',
+    who: 'Тим, хто тренується без партнера, після травм або просто любить тренажери.',
+    schedule: 'Push → Pull → Legs → відпочинок → повтор (або двічі на тиждень поспіль).',
+    tips: [
+      'На тренажерах можна безпечно доходити до відмови в останньому підході — страхувальник не потрібен.',
+      'Важільні тренажери (Hammer Strength) працюють кожною рукою окремо — слабша рука не «ховається» за сильнішою.',
+      'Якщо потрібного тренажера немає — «⋯» → «Замінити вправу» на схожу.',
+    ],
+    days: [
+      { name: 'Push', ex: [
+        { id: 'machine_chest_press', sets: 3, reps: '8–12' }, { id: 'machine_incline_press', sets: 3, reps: '8–12' }, { id: 'machine_shoulder_press', sets: 3, reps: '8–12' },
+        { id: 'machine_lateral_raise', sets: 3, reps: '12–15' }, { id: 'pec_deck', sets: 2, reps: '12–15' }, { id: 'dip_machine', sets: 3, reps: '10–12' },
+      ] },
+      { name: 'Pull', ex: [
+        { id: 'lat_pulldown', sets: 3, reps: '8–12' }, { id: 'high_row', sets: 3, reps: '8–12' }, { id: 'low_row', sets: 3, reps: '10–12' },
+        { id: 'reverse_pec_deck', sets: 3, reps: '12–15' }, { id: 'machine_curl', sets: 3, reps: '10–12' }, { id: 'cable_hammer', sets: 2, reps: '10–12' },
+      ] },
+      { name: 'Legs', ex: [
+        { id: 'leg_press', sets: 3, reps: '10–12' }, { id: 'hack_squat', sets: 3, reps: '8–12' }, { id: 'leg_extension', sets: 3, reps: '12–15' },
+        { id: 'seated_leg_curl', sets: 3, reps: '10–12' }, { id: 'hip_thrust_machine', sets: 3, reps: '10–12' }, { id: 'standing_calf', sets: 4, reps: '10–15' },
+      ] },
+    ],
+  },
+  {
+    id: 'fb_2days', name: 'Full Body 2 дні (мінімум часу)', level: 'Будь-який', freq: '2 рази на тиждень', goal: 'Підтримка форми, сила',
+    rest: 120, restDays: 2,
+    about: 'Коли на зал є лише два вечори на тиждень. Два тренування на все тіло з базовими вправами — цього достатньо, щоб прогресувати новачку і зберігати форму досвідченому.',
+    who: 'Зайнятим людям, а також у періоди, коли на тренування мало часу.',
+    schedule: 'Наприклад, Вт і Пт або Пн і Чт.',
+    tips: [
+      'Оскільки тренувань лише два, не пропускайте їх — регулярність тут вирішує все.',
+      'Останній підхід кожної вправи — близько до відмови (1–2 повтори в запасі).',
+      'У дні без залу корисні прогулянки або легке кардіо.',
+    ],
+    days: [
+      { name: 'День A', ex: [
+        { id: 'squat', sets: 3, reps: '6–10' }, { id: 'bench', sets: 3, reps: '6–10' }, { id: 'cable_row', sets: 3, reps: '8–12' },
+        { id: 'rdl', sets: 2, reps: '8–10' }, { id: 'lateral_raise', sets: 2, reps: '12–15' }, { id: 'hanging_leg_raise', sets: 2, reps: '10–15' },
+      ] },
+      { name: 'День B', ex: [
+        { id: 'trap_bar_deadlift', sets: 3, reps: '5–8' }, { id: 'db_shoulder_press', sets: 3, reps: '8–10' }, { id: 'lat_pulldown', sets: 3, reps: '8–12' },
+        { id: 'leg_press', sets: 2, reps: '10–12' }, { id: 'db_bench_incline', sets: 2, reps: '8–12' }, { id: 'db_curl', sets: 2, reps: '10–12' },
+      ] },
+    ],
+  },
+  {
+    id: 'circuit', name: 'Кругове тренування', level: 'Будь-який', freq: '3 рази на тиждень', goal: 'Витривалість, схуднення',
+    rest: 30, restDays: 1,
+    about: 'Вправи виконуються по колу: по одному підходу кожної, з мінімальним відпочинком, потім нове коло. Тримає пульс високим і за 30–40 хв навантажує все тіло. Добре поєднується з дефіцитом калорій.',
+    who: 'Тим, хто хоче покращити витривалість, або в період схуднення.',
+    schedule: '3 дні на тиждень, A і B по черзі. 3 кола в кожному тренуванні.',
+    tips: [
+      'Порядок: перший підхід першої вправи → перший підхід другої → … → відпочинок 1,5–2 хв → друге коло. Відмічайте підходи по колонках.',
+      'Між вправами — 15–30 с, лише щоб перейти до наступного снаряда.',
+      'Вагу беріть таку, щоб останні 2–3 повтори були важкими, але техніка не страждала.',
+      'Схуднення залежить насамперед від харчування — кругове тренування лише допомагає.',
+    ],
+    days: [
+      { name: 'Коло A', ex: [
+        { id: 'goblet_squat', sets: 3, reps: '12–15' }, { id: 'pushup', sets: 3, reps: '10–15' }, { id: 'cable_row', sets: 3, reps: '12–15' },
+        { id: 'walking_lunge', sets: 3, reps: '10–12' }, { id: 'db_shoulder_press', sets: 3, reps: '12–15' }, { id: 'mountain_climbers', sets: 3, reps: '30' },
+        { id: 'burpees', sets: 3, reps: '8–10' },
+      ] },
+      { name: 'Коло B', ex: [
+        { id: 'leg_press', sets: 3, reps: '15' }, { id: 'machine_chest_press', sets: 3, reps: '12–15' }, { id: 'lat_pulldown', sets: 3, reps: '12–15' },
+        { id: 'kb_swing', sets: 3, reps: '15' }, { id: 'hyperextension', sets: 3, reps: '15' }, { id: 'plank', sets: 3, reps: '30–45' },
+        { id: 'rower', sets: 3, reps: '2' },
+      ] },
+    ],
+  },
+  {
+    id: 'bodyweight', name: 'З власною вагою', level: 'Початківець / середній', freq: '3 рази на тиждень', goal: 'Загальна форма, сила',
+    rest: 90, restDays: 1,
+    about: 'Без залу: потрібні лише турнік, бруси (або два стільці) і підлога. Підходить для дому, вуличного майданчика або відпустки.',
+    who: 'Тим, хто не може дістатися до залу, або як доповнення до нього.',
+    schedule: '3 дні на тиждень, A і B по черзі.',
+    tips: [
+      'Прогрес тут — це більше повторів, повільніший темп або складніший варіант (віджимання з ногами на підвищенні, підтягування з паузою).',
+      'Не виходить підтягнутися — починайте з австралійських підтягувань і негативів (повільне опускання).',
+      'Коли легко робите 20+ повторів — час ускладнювати вправу або додати рюкзак з вагою.',
+    ],
+    days: [
+      { name: 'День A', ex: [
+        { id: 'pushup', sets: 3, reps: '8–15' }, { id: 'inverted_row', sets: 3, reps: '8–12' }, { id: 'bw_squat', sets: 3, reps: '15–20' },
+        { id: 'glute_bridge', sets: 3, reps: '15–20' }, { id: 'plank', sets: 3, reps: '30–60' }, { id: 'jump_squat', sets: 2, reps: '10' },
+      ] },
+      { name: 'День B', ex: [
+        { id: 'pullup', sets: 3, reps: '4–10' }, { id: 'dips_triceps', sets: 3, reps: '6–12' }, { id: 'reverse_lunge', sets: 3, reps: '10–12', note: 'без ваги, на кожну ногу' },
+        { id: 'hanging_leg_raise', sets: 3, reps: '8–12' }, { id: 'side_plank', sets: 2, reps: '30' }, { id: 'burpees', sets: 3, reps: '8–10' },
+      ] },
+    ],
+  },
+);
